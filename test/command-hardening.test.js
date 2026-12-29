@@ -48,9 +48,9 @@ test('privacy, guild-deletion and guarded-settings contracts remain wired', () =
   const commands = fs.readFileSync(new URL('../src/commands.js', import.meta.url), 'utf8');
   const index = fs.readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
   const config = fs.readFileSync(new URL('../src/config.js', import.meta.url), 'utf8');
-  assert.match(commands, /display name or TTS alias is sent separately to Google Malay/u);
+  assert.match(commands, /display name or TTS alias is processed locally by Tiny-TTS/u);
   assert.match(commands, /cached locally per user/u);
-  assert.match(commands, /question you explicitly submit is sent to the configured Gemini text model/u);
+  assert.doesNotMatch(commands, /setName\('ask'\)/u);
   assert.match(commands, /purgeSpeakerLabelCacheForOwner/u);
   assert.match(index, /Events\.GuildDelete[\s\S]*deleteGuildSettings\(guild\.id\)/u);
   assert.match(index, /gracefulShutdown[\s\S]*flushStore\(\)/u);

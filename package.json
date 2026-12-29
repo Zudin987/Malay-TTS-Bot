@@ -1,8 +1,8 @@
 {
   "name": "malay-tts-bot",
-  "version": "0.24.5",
+  "version": "0.25.0",
   "private": true,
-  "description": "Private Discord Malay TTS with bounded Gemini 3.1 Live and Google fallback, ten-key round-robin, six voices, and clean Windows SYSTEM deployment.",
+  "description": "Private Discord Malay/Manglish TTS with local Tiny-TTS XL INT8 and Google Malay fallback.",
   "type": "module",
   "main": "src/bootstrap.js",
   "engines": {
@@ -18,5 +18,8 @@
     "discord.js": "^14.27.0",
     "dotenv": "^16.6.1",
     "libsodium-wrappers": "^0.8.4"
+  },
+  "overrides": {
+    "ws": "8.23.0"
   }
 }

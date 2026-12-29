@@ -14,7 +14,7 @@ COMMIT = 'a' * 40
 
 class CleanPackageTest(unittest.TestCase):
     def make_zip(self, root, extra=None, corrupt=False):
-        files = {'package.json': b'{"version":"0.24.0"}', 'config/settings.json': b'{}', '.env.example': b'GEMINI_API_KEY=\n'}
+        files = {'package.json': b'{"version":"0.24.0"}', 'config/settings.json': b'{}', '.env.example': b'DISCORD_TOKEN=\n'}
         files.update(extra or {})
         manifest = {'version': '0.24.0', 'sourceCommit': COMMIT, 'runtimes': {'node': {'version': '24.19.0'}}, 'files': {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}}
         archive = root / 'package.zip'
@@ -30,7 +30,7 @@ class CleanPackageTest(unittest.TestCase):
             archive = self.make_zip(root)
             target = root / 'unpacked'
             verify_module.verify(archive, COMMIT, target)
-            self.assertEqual((target / 'Malay-TTS-Bot/.env.example').read_text(), 'GEMINI_API_KEY=\n')
+            self.assertEqual((target / 'Malay-TTS-Bot/.env.example').read_text(), 'DISCORD_TOKEN=\n')
             with self.assertRaises(FileExistsError):
                 verify_module.verify(archive, COMMIT, target)
 

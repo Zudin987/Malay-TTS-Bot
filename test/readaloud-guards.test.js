@@ -70,7 +70,7 @@ test('partial transcript still recovers when extremely short audio independently
   assert.equal(audioTest.handleCompletionRecovery('test-guild', state, item, generated, 600, 1, { info }), true);
   assert.equal(state.queue.length, 1);
   assert.equal(state.queue[0].text, 'sikit bertemu angin?');
-  assert.equal(state.queue[0].skipLive, true);
+  assert.equal(state.queue[0].skipPrimary, true);
 });
 
 test('duration mismatch needs corroboration before transcript-tail recovery', () => {

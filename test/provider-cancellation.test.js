@@ -3,15 +3,13 @@ import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 import { streamGoogleMalay } from '../src/providers/google.js';
-import { synthesizeGeminiLive } from '../src/providers/gemini-live.js';
 import { raceWithSignal, discardGenerated } from '../src/cancellation.js';
 
-test('pre-aborted Google and Live requests settle without any network allocation', async () => {
+test('pre-aborted Google requests settle without any network allocation', async () => {
   const controller = new AbortController();
   controller.abort(new Error('cancelled before admission'));
   let calls = 0;
   await assert.rejects(streamGoogleMalay('hello', { signal: controller.signal, fetchImpl() { calls++; } }), /cancelled/);
-  await assert.rejects(synthesizeGeminiLive('hello', 'Charon', { apiKey: 'fixture', signal: controller.signal, webSocketFactory() { calls++; } }), /cancelled/);
   assert.equal(calls, 0);
 });
 

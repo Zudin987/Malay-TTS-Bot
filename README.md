@@ -1,42 +1,35 @@
 # Malay TTS Bot
 
-Self-hosted Discord text-to-speech bot for **Malaysian Malay and Malaysian English**. It reads eligible messages in a voice channel and offers a separate `/ask` command for short AI answers. Runs on Windows; no local AI model is required.
+Self-hosted Discord text-to-speech for Malaysian Malay and Manglish. Version 0.25.0 uses **Tiny-TTS XL INT8 locally on the CPU**, with the existing unofficial Google Translate TTS endpoint as a fallback. No generative AI API key, chat-answer feature, GPU or external Python installation is required by the Windows CLEAN package.
 
 [Download latest release](https://github.com/Zudin987/Malay-TTS-Bot/releases/latest) · [Project website](https://zudin987.github.io/projects/malay-tts/)
 
-## What it does
+## Install or upgrade
 
-- Reads eligible Discord messages aloud using Gemini speech, with Google Malay TTS as a fallback.
-- Announces speakers separately and supports voice, pronunciation and per-user opt-out controls.
-- Answers explicit `/ask` requests without turning ordinary chat into AI conversations.
-- Runs as a Windows scheduled task with portable Node and FFmpeg included in the CLEAN release ZIP.
+1. For an upgrade, stop the existing bot and back up `.env`, `data\guilds.json`, and any custom configuration/dictionaries. Keep your original installation as a backup.
+2. Extract the new CLEAN ZIP into an empty `C:\Malay-TTS-Bot` folder. Do not extract over a running old build.
+3. Restore `data\guilds.json` and create `.env` from `.env.example` using your previous Discord token, client ID, guild ID and optional FFmpeg path. Old AI API keys are no longer used; remove them from your local .env. Never share credentials.
+4. Retain the new settings defaults; reapply your preferred volume, speaker, queue and dictionary settings. Saved aliases, per-user opt-outs and guild pronunciation overrides remain in guilds.json.
+5. Enable Discord Message Content Intent. Invite the bot with the `bot` and `applications.commands` scopes, plus the appropriate voice/text permissions.
+6. Run `setup-clean.cmd` as administrator. It installs Node dependencies, registers the protected SYSTEM task, tests local speech and redeploys the command list (including removal of the former chat-answer command).
+7. Start the Malay TTS Bot task; join a voice channel and check `/status`.
 
-## Requirements
+The CLEAN ZIP bundles pinned Node, FFmpeg, Python, Tiny-TTS model, phonemizer and ONNX Runtime. An internet connection is still required for Discord and Google fallback. Model generation itself does not need the internet.
 
-- **Windows 11**, administrator access for setup and an internet connection.
-- Your own Discord bot with **Message Content Intent** enabled and permission to read the intended text channel and connect/speak in a voice channel.
-- A Gemini API key for speech and `/ask`.
+## Commands
 
-## Install
+`/join`, `/leave`, `/speaker`, `/changevoice`, `/name`, `/dictionary`, `/status`, `/restarttts`, `/ttsprivacy`, `/ttsoptout`.
 
-1. [Download the latest CLEAN ZIP](https://github.com/Zudin987/Malay-TTS-Bot/releases/latest) and extract it into an **empty** `C:\Malay-TTS-Bot` folder.
-2. Create and invite your Discord bot with the `bot` and `applications.commands` scopes.
-3. Copy `.env.example` to `.env`. Set `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, `DISCORD_GUILD_ID` and `GEMINI_API_KEY`.
-4. Run `setup-clean.cmd` **as administrator** to install dependencies, check configuration, deploy commands and register the scheduled task.
-5. Start the **Malay TTS Bot** task. Join a voice channel, run `/join`, then check `/status`.
+New users receive a balanced assignment of the two native Malaysian voices; supported existing voices are retained and unsupported legacy voices map to native voices of the matching gender.
 
-If setup fails, run `doctor.cmd` and follow the reported error. Never share `.env`, bot tokens or API keys in an issue.
+## Resource and privacy settings
 
-## Everyday use and upgrades
+- The model loads on first use, one shared worker, two CPU threads, and unloads after five idle minutes by default.
+- `tinyTts.language`: `en-my` (default, Malay and Manglish) or `ms` (Malay).
+- `tinyTts.timeoutMs`: local generation deadline; `tinyTts.idleUnloadMs`: idle unload delay.
+- `tinyTts.googleFallback`: true by default; false prevents sending speech to Google.
+- `/restarttts` reloads settings only when all queues and label work are idle.
+- Eligible messages and speaker labels are synthesized locally first. Google receives text only if local synthesis is unavailable and fallback is enabled. Speaker labels have a bounded per-user local cache.
+- Opting out stops current/queued user TTS and purges the per-user label cache; it cannot retract text previously transmitted.
 
-Useful commands: `/join`, `/leave`, `/ask`, `/speaker`, `/changevoice`, `/name`, `/dictionary`, `/status`, `/ttsprivacy` and `/ttsoptout`.
-
-For a clean upgrade, stop the old bot, preserve **only** `.env` and `data\guilds.json`, extract the new CLEAN ZIP into an empty installation folder, restore those two files and rerun `setup-clean.cmd` as administrator. Do not restore an old `config/settings.json`.
-
-**Privacy:** Eligible messages may be sent to Gemini and then Google on fallback; speaker names go to Google separately. `/ask` sends the question to Gemini. Use `/ttsprivacy` for details and `/ttsoptout` to opt out of normal-chat TTS. Opt-out cannot retract data already sent to a provider.
-
-## More information
-
-**Use this README for current installation and upgrade steps.** The technical reference below is an archived snapshot of the former README, retained for historical provider and implementation details; its setup instructions may become outdated.
-
-[Archived technical reference](TECHNICAL_REFERENCE.md) · [Maintenance and troubleshooting](MAINTENANCE.md) · [Release notes](RELEASE-NOTES.md) · [Third-party notices](THIRD-PARTY-NOTICES.md)
+[Technical reference](TECHNICAL_REFERENCE.md) · [Maintenance](MAINTENANCE.md) · [Release notes](RELEASE-NOTES.md) · [Third-party notices](THIRD-PARTY-NOTICES.md)

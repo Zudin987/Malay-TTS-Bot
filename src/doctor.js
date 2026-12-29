@@ -5,7 +5,6 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { getFfmpegPath } from './ffmpeg.js';
 import { buildAudioFilters } from './audio-filters.js';
-import { getGeminiApiKeyConfiguration } from './gemini-key-config.js';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let failures = 0;
@@ -75,8 +74,23 @@ const nodeMajor = Number(process.versions.node.split('.')[0]);
 if (nodeMajor === 24) pass(`Node.js ${process.versions.node}`);
 else fail(`Node.js ${process.versions.node}; this bot requires Node 24.x`);
 
-if (typeof globalThis.WebSocket === 'function') pass('Built-in WebSocket available for Gemini Live');
-else fail('Built-in WebSocket unavailable; Gemini Live requires the bundled Node.js 24 runtime');
+
+// Exercise real model files and the bundled Python environment without Discord or Google.
+const tinyPython = path.join(rootDir, 'runtime', 'tinytts', 'python', process.platform === 'win32' ? 'python.exe' : 'bin/python3');
+const tinyModel = path.join(rootDir, 'runtime', 'tinytts', 'model');
+if (fs.existsSync(tinyPython)) {
+  const probe = spawnSync(tinyPython, ['-I', '-B', '-u', path.join(rootDir, 'src', 'tinytts', 'worker.py'), tinyModel], {
+    input: JSON.stringify({ id: 1, text: 'Selamat pagi, apa khabar?', voice: 'malay_female', lang: 'ms' }) + '\n',
+    encoding: 'utf8', windowsHide: true, timeout: 20000, maxBuffer: 3000000,
+    env: Object.fromEntries(Object.entries(process.env).filter(([key]) => /^(SystemRoot|WINDIR|TEMP|TMP|TMPDIR|HOME|USERPROFILE)$/iu.test(key)))
+  });
+  try {
+    const [ready, response] = probe.stdout.trim().split(/\r?\n/u).map(JSON.parse);
+    if (probe.status !== 0 || !ready.ready || Buffer.from(response.pcm ?? '', 'base64').length < 4800) throw new Error();
+    pass('Tiny-TTS XL INT8 real local speech');
+  } catch { fail('Tiny-TTS local model probe failed; re-extract the clean package'); }
+} else if (process.platform === 'win32') fail('Bundled Tiny-TTS portable runtime missing');
+else warn('Tiny-TTS runtime not installed; Google fallback only on this machine');
 
 const requiredFiles = [
   'package.json', '.env', 'config/settings.json', 'config/dictionary.json',
@@ -118,18 +132,6 @@ if (exists('.env')) {
   if (usable(clientId)) pass('DISCORD_CLIENT_ID is set for slash-command deployment');
   else warn('DISCORD_CLIENT_ID is missing/empty; bot runtime can still run, but deploy-commands.js cannot deploy slash commands');
 
-  const gemini = getGeminiApiKeyConfiguration(process.env);
-  if (gemini.configuredCount > 0) {
-    pass(`Gemini key ring: ${gemini.configuredCount} unique credential(s) in slot(s) ${gemini.configuredSlots.join(', ')}; start slot ${gemini.selectedSlot}`);
-  } else {
-    warn('No Gemini API key slot is configured; bot will use Google Malay fallback only');
-  }
-  for (const duplicate of gemini.duplicateSlots) {
-    warn(`Gemini API key slot ${duplicate.slot} duplicates slot ${duplicate.duplicateOf}; duplicate slot is ignored by the runtime ring`);
-  }
-  if (gemini.configuredCount > 0 && gemini.requestedSlot !== gemini.selectedSlot && !gemini.duplicateSlots.some((entry) => entry.slot === gemini.requestedSlot)) {
-    warn(`GEMINI_API_KEY_SLOT=${gemini.requestedSlot} is not a unique configured slot; runtime starts at slot ${gemini.selectedSlot}`);
-  }
 }
 
 for (const dependency of ['discord.js', '@discordjs/voice', 'dotenv', 'libsodium-wrappers']) {

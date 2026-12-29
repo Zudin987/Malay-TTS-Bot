@@ -33,18 +33,16 @@ import {
 } from './voice.js';
 
 import { getLastSettingsError, loadSettings, settings } from './config.js';
-import { cancelMessageAudio, cancelQueuedAskAudioForUser, cancelSupersededAskAudioForUser, cancelUserAudio, enqueue, getAudioStatus } from './audio.js';
+import { cancelUserAudio, getAudioStatus } from './audio.js';
 import { getPeakLimiterOptions } from './audio-filters.js';
 import { getAcronymSize } from './acronyms.js';
 import { getMalayDictionarySize } from './malay-dictionary.js';
 import { getGameDictionarySize } from './game-dictionary.js';
 import { getTtsMetrics } from './tts-metrics.js';
-import { getOrAssignTtsVoice, getTtsProviderStatus, restartTtsRuntime } from './tts.js';
-import { GEMINI_VOICES, GEMINI_VOICE_OPTIONS } from './voices.js';
+import { getTtsProviderStatus, restartTtsRuntime } from './tts.js';
+import { TTS_VOICES, TTS_VOICE_OPTIONS } from './voices.js';
 import { getSpeakerLabelStatus, purgeSpeakerLabelCacheForOwner } from './speaker-label.js';
 import { getFfmpegPath } from './ffmpeg.js';
-import { getAskOptions, getAskRuntimeStatus } from './ask.js';
-import { executeAskRequest } from './ask-command.js';
 import { describeTtsRestartBlockers, getTtsRestartBlockers } from './restart-guard.js';
 
 const ephemeral = MessageFlags.Ephemeral;
@@ -81,36 +79,6 @@ function formatUptime(totalSeconds) {
 }
 
 
-const askTtsDependencies = {
-  isOptedOut: isUserTtsOptedOut,
-  getRuntimeVoiceChannelId,
-  getAudioStatus,
-  getVoice: getOrAssignTtsVoice,
-  connect: connectToVoiceChannel,
-  enqueue,
-  cancel: cancelMessageAudio,
-  cancelQueuedAsk: cancelQueuedAskAudioForUser,
-  cancelSupersededAsk: cancelSupersededAskAudioForUser
-};
-
-const askCommand = {
-  data: new SlashCommandBuilder()
-    .setName('ask')
-    .setDescription('Ask Gemini for a short chat-style answer')
-    .addStringOption((option) =>
-      option
-        .setName('question')
-        .setDescription('What you want to ask')
-        .setRequired(true)
-        .setMinLength(1)
-        .setMaxLength(1000)
-    ),
-
-  async execute(interaction) {
-    await executeAskRequest(interaction, { options: getAskOptions(settings.ask), ttsDependencies: askTtsDependencies });
-  }
-};
-
 const ttsOptOutCommand = {
   data: new SlashCommandBuilder()
     .setName('ttsoptout')
@@ -131,8 +99,8 @@ const ttsOptOutCommand = {
       : 0;
     await interaction.reply({
       content: enabled
-        ? `TTS opt-out **enabled**. Your eligible voice-channel messages will not be sent to Gemini or Google TTS.${cancelled && (cancelled.cancelledCurrent || cancelled.cancelledQueued) ? ' Your current/queued TTS items were cancelled.' : ''}${purged === null ? ' Your private cache purge could not be confirmed; ask the bot owner to check data/bot.log.' : ` Your per-user speaker-label cache was purged${purged ? ` (${purged} entr${purged === 1 ? 'y' : 'ies'})` : ''}.`}`
-        : 'TTS opt-out **disabled**. Eligible voice-channel messages may be sent to Gemini/Google TTS for speech generation.',
+        ? `TTS opt-out **enabled**. Your eligible voice-channel messages will not be sent to Tiny-TTS or Google TTS.${cancelled && (cancelled.cancelledCurrent || cancelled.cancelledQueued) ? ' Your current/queued TTS items were cancelled.' : ''}${purged === null ? ' Your private cache purge could not be confirmed; ask the bot owner to check data/bot.log.' : ` Your per-user speaker-label cache was purged${purged ? ` (${purged} entr${purged === 1 ? 'y' : 'ies'})` : ''}.`}`
+        : 'TTS opt-out **disabled**. Eligible voice-channel messages may be sent to local Tiny-TTS or Google fallback for speech generation.',
       flags: ephemeral
     });
   }
@@ -147,10 +115,10 @@ const ttsPrivacyCommand = {
     const optedOut = isUserTtsOptedOut(interaction.guildId, interaction.user.id);
     await interaction.reply({
       content: [
-        'Normal TTS: eligible messages typed in the active voice-channel chat may be sent to Gemini Live, then the unofficial Google Malay endpoint on fallback.',
-        `Speaker names: your display name or TTS alias is sent separately to Google Malay when an announcement is needed. Its PCM is cached locally per user for at most ${Number(settings.speakerLabel?.maxCacheAgeDays) || 90} days.`,
-        '/ask: the question you explicitly submit is sent to the configured Gemini text model; its displayed answer is sent as exact read-aloud text to Gemini 3.1 Live first, then Google Malay only on fallback.',
-        'Enabling /ttsoptout cancels your current/queued normal TTS and label work and purges your per-user label cache. It cannot retract data already sent to a provider; /ask remains a separate explicit action.',
+        'Normal TTS: eligible messages typed in the active voice-channel chat are processed locally by Tiny-TTS; if local speech fails, text may be sent to the unofficial Google Malay endpoint.',
+        `Speaker names: your display name or TTS alias is processed locally by Tiny-TTS or sent to Google Malay on fallback when an announcement is needed. Its PCM is cached locally per user for at most ${Number(settings.speakerLabel?.maxCacheAgeDays) || 90} days.`,
+
+        'Enabling /ttsoptout cancels your current/queued normal TTS and label work and purges your per-user label cache. It cannot retract data already sent to a provider.',
         `Your TTS opt-out is currently **${optedOut ? 'enabled' : 'disabled'}**. Use \`/ttsoptout\` to change it.`
       ].join('\n'),
       flags: ephemeral
@@ -244,14 +212,14 @@ const speakerCommand = {
 const changeVoiceCommand = {
   data: new SlashCommandBuilder()
     .setName('changevoice')
-    .setDescription('Choose your Gemini TTS voice')
+    .setDescription('Choose your Tiny-TTS voice')
     .addStringOption((option) =>
       option
         .setName('voice')
         .setDescription('Your TTS voice')
         .setRequired(true)
         .addChoices(
-          ...GEMINI_VOICE_OPTIONS.map((voice) => ({
+          ...TTS_VOICE_OPTIONS.map((voice) => ({
             name: `${voice.gender === 'Female' ? 'F' : 'M'} · ${voice.name} — ${voice.style.toLowerCase()}`,
             value: voice.name
           }))
@@ -260,13 +228,13 @@ const changeVoiceCommand = {
 
   async execute(interaction) {
     const voice = interaction.options.getString('voice', true);
-    if (!GEMINI_VOICES.includes(voice)) {
+    if (!TTS_VOICES.includes(voice)) {
       await interaction.reply({ content: 'That voice is not available.', flags: ephemeral });
       return;
     }
 
     setUserTtsVoice(interaction.guildId, interaction.user.id, voice);
-    const details = GEMINI_VOICE_OPTIONS.find((item) => item.name === voice);
+    const details = TTS_VOICE_OPTIONS.find((item) => item.name === voice);
     await interaction.reply({
       content: `Your TTS voice is now **${voice}**${details ? ` (${details.gender.toLowerCase()} · ${details.style.toLowerCase()})` : ''}.`,
       flags: ephemeral
@@ -429,7 +397,7 @@ const voiceLogCommand = {
 const restartTtsCommand = {
   data: new SlashCommandBuilder()
     .setName('restarttts')
-    .setDescription('Reload settings.json and restart Gemini TTS sessions')
+    .setDescription('Reload settings.json and restart local TTS worker')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
 
   async execute(interaction) {
@@ -439,7 +407,6 @@ const restartTtsCommand = {
       guildIds: [...guildIds],
       getAudioStatus,
       getProviderStatus: getTtsProviderStatus,
-      getAskStatus: getAskRuntimeStatus,
       getLabelStatus: getSpeakerLabelStatus
     });
     if (!blockers.safe) {
@@ -461,10 +428,8 @@ const restartTtsCommand = {
     }
 
     restartTtsRuntime();
-    const profile = settings.geminiLive?.profile ?? {};
-    const thinking = String(profile.thinkingLevel || 'MINIMAL').toUpperCase();
     await interaction.reply({
-      content: `TTS profile ${changed ? 'reloaded from config/settings.json' : 're-applied from the current settings'} and Gemini Live sessions restarted. Thinking: **${thinking}**. Your next message will open a fresh Live session with the new profile. Changes to Gemini keys or GEMINI_API_KEY_SLOT in .env still require a full bot process restart.`,
+      content: `TTS settings ${changed ? 'reloaded' : 're-applied'}; Tiny-TTS worker restarted. Next message loads the model on demand.`,
       flags: ephemeral
     });
   }
@@ -486,23 +451,9 @@ const statusCommand = {
     const provider = getTtsProviderStatus();
     const peakLimiter = getPeakLimiterOptions(settings.audioPipeline);
     const personalVoice = getUserTtsVoice(interaction.guildId, interaction.user.id);
-    const voiceAllocation = getTtsVoiceAllocation(interaction.guildId, GEMINI_VOICES);
+    const voiceAllocation = getTtsVoiceAllocation(interaction.guildId, TTS_VOICES);
     const speakerLabel = getSpeakerLabelStatus();
     const settingsError = getLastSettingsError();
-    const keyRing = provider.geminiKeyRoundRobin ?? {};
-
-    const providerLine = (name, state, standby = false) => {
-      const availability = state.unavailableReason ? state.unavailableReason : state.disabled
-        ? `disabled (${state.disabledReason || 'request/config error'})`
-        : state.halfOpenProbeInFlight
-          ? 'half-open probe'
-          : state.cooldownActive
-            ? `cooldown ${state.cooldownRemainingSeconds ?? '∞'}s (${state.cooldownReason || 'error'})`
-            : (standby ? 'standby' : 'ready');
-      const runaway = state.runawayIncidentCount > 0 ? ` • runaway ${state.runawayIncidentCount}` : '';
-      return `${name}: ${availability} • first ${state.firstAudioSuccessCount}/${state.startedCount} • done ${state.successCount} • fail ${state.failureCount} • skip ${state.skippedCount} • budget ${state.budgetMissCount}${runaway}`;
-    };
-
     const timingText = timing.last ? [
       `Local first sound: ${formatMilliseconds(timing.last.timeToSpeechMs)} • actual message start: ${formatMilliseconds(timing.last.timeToMessageSpeechMs)}`,
       `p50/p95 message: ${formatMilliseconds(timing.percentiles.messageP50Ms)}/${formatMilliseconds(timing.percentiles.messageP95Ms)} • max ${formatMilliseconds(timing.maxima.messageMs)}`,
@@ -525,16 +476,10 @@ const statusCommand = {
         {
           name: 'Providers',
           value: [
-            provider.geminiAuthDisabled ? 'Gemini auth disabled for this runtime; /restarttts resets provider state, but .env key edits require a full bot restart.' : 'Gemini auth gate: enabled',
-            `Gemini keys: ${keyRing.configuredCount ?? 0} unique${Number(keyRing.configuredEnvCount) > Number(keyRing.configuredCount) ? ` / ${keyRing.configuredEnvCount} populated slots` : ''}${keyRing.duplicateSlots?.length ? ` • duplicate slots ${keyRing.duplicateSlots.map((entry) => `${entry.slot}->${entry.duplicateOf}`).join(', ')}` : ''}`,
-            providerLine('3.1 Live', provider.livePrimary),
-            providerLine('Google ms', provider.google, true),
-            provider.burstBypassActive ? `Burst bypass: Google-first for ${provider.burstBypassRemainingSeconds}s` : 'Burst bypass: inactive',
-            `Gemini concurrency: ${provider.geminiLimiter.active}/${provider.geminiLimiter.max} active • ${provider.geminiLimiter.queued} waiting${provider.halfOpenProbeKey ? ` • probe ${provider.halfOpenProbeKey}` : ''}`,
-            provider.geminiLimiter.waitCount > 0
-              ? `Limiter waits: ${provider.geminiLimiter.waitCount} • avg ${Math.round(provider.geminiLimiter.totalWaitMs / provider.geminiLimiter.waitCount)}ms • max ${Math.round(provider.geminiLimiter.maxWaitMs)}ms • prefetch deferred ${provider.geminiLimiter.prefetchDeferredCount}`
-              : 'Limiter waits: none',
-            `Completed totals: Gemini ${provider.geminiSuccessCount} • Google ${provider.fallbackCount} • last ${provider.lastProvider ?? 'none'}`
+            `Tiny-TTS XL INT8: ${provider.limiter.installed ? provider.limiter.loaded ? 'loaded' : 'idle (lazy load)' : 'runtime missing'} • ${provider.limiter.active} active • ${provider.limiter.queued} waiting`,
+            `Tiny-TTS: ${provider.tiny.successCount} completed • ${provider.tiny.failureCount} failed`,
+            `Google fallback: ${settings.tinyTts.googleFallback ? 'enabled' : 'disabled'} • ${provider.google.successCount} completed • ${provider.google.failureCount} failed`,
+            `Last provider: ${provider.lastProvider ?? 'none'}`
           ].join('\n')
         },
         {
@@ -557,10 +502,8 @@ const statusCommand = {
           name: 'Profile & voice',
           value: [
             `Voice: ${personalVoice ?? 'balanced on first TTS'} • pool ${voiceAllocation.totalVoices} • occupied ${voiceAllocation.occupiedVoices} by ${voiceAllocation.assignedUsers} saved users`,
-            `Thinking ${String(settings.geminiLive?.profile?.thinkingLevel || 'MINIMAL').toUpperCase()} • fresh one-turn Live sessions only`,
-            `Effective first-audio budget ${provider.timing.budgetMs}ms • Live ≤${provider.timing.liveMs}ms (setup ≤${provider.timing.setupMs}ms) • Google ≤${provider.timing.googleMs}ms`,
-            `Markerless Live audio-end grace adapts ${provider.timing.graceMinMs}–${provider.timing.graceMaxMs}ms • /ask: 3.1 Live primary → Google ms fallback`,
-            `Preprocess: light-clean • max ${settings.maximumCharacters} graphemes • no Gemini dictionary/grammar rewrite • no merge`
+            `Language: ${settings.tinyTts.language} • CPU-only • max ${settings.maximumCharacters} graphemes • dictionaries enabled`,
+            `Idle unload: ${formatDelay(settings.tinyTts.idleUnloadMs)} • timeout ${formatDelay(settings.tinyTts.timeoutMs)}`
           ].join('\n')
         },
         {
@@ -576,14 +519,14 @@ const statusCommand = {
           value: [
             `Dictionary: ${getDictionarySize()} shipped + ${getCustomDictionarySize(interaction.guildId)} guild overrides • Malay-context ${getMalayDictionarySize()} • game-context ${getGameDictionarySize()} • acronyms ${getAcronymSize()}`,
             `Custom TTS names: ${Object.keys(current.userAliases ?? {}).length} • voice log ${current.voiceLogEnabled ? 'enabled' : 'disabled'}`,
-            `RAM ${formatMegabytes(memory.rss)} RSS / ${formatMegabytes(memory.heapUsed)} heap • uptime ${formatUptime(process.uptime())}`,
+            `Node RAM ${formatMegabytes(memory.rss)} RSS / ${formatMegabytes(memory.heapUsed)} heap • uptime ${formatUptime(process.uptime())}`,
             settingsError ? `Settings warning: ${String(settingsError).slice(0, 350)}` : 'settings.json: valid'
           ].join('\n')
         },
         {
           name: 'Recent provider errors',
           value: [
-            provider.livePrimary.lastError ? `3.1 Live: ${String(provider.livePrimary.lastError).slice(0, 220)}` : null,
+            provider.tiny.lastError ? `Tiny-TTS: ${String(provider.tiny.lastError).slice(0, 220)}` : null,
             provider.google.lastError ? `Google: ${String(provider.google.lastError).slice(0, 220)}` : null
           ].filter(Boolean).join('\n') || 'None'
         }
@@ -594,7 +537,6 @@ const statusCommand = {
 };
 
 export const commands = [
-  askCommand,
   ttsPrivacyCommand,
   ttsOptOutCommand,
   joinCommand,

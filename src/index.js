@@ -1,7 +1,6 @@
 import { ChannelType, Client, Collection, Events, GatewayIntentBits, MessageFlags } from 'discord.js';
 import { performance } from 'node:perf_hooks';
 import { cancelMessageAudio, enqueue } from './audio.js';
-import { handleAskStopButton } from './ask-response.js';
 import { cancelDeletedMessage, cancelDeletedMessages } from './message-cancellation.js';
 import { commands } from './commands.js';
 import { config } from './config.js';
@@ -24,23 +23,10 @@ let fatalExiting = false;
 
 client.once(Events.ClientReady, (readyClient) => {
   console.log(`Logged in as ${readyClient.user.tag}`);
-  console.log('Gemini 3.1 Live configured with Google Malay fallback. Fresh one-turn Live sessions; message combining disabled.');
+  console.log('Tiny-TTS XL INT8 configured with Google Malay fallback; message combining disabled.');
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
-  if (interaction.isButton()) {
-    try {
-      if (await handleAskStopButton(interaction, cancelMessageAudio)) return;
-    } catch (error) {
-      console.error('[ask-stop-tts]', error);
-      if (!interaction.replied && !interaction.deferred) {
-        await interaction.reply({ content: 'Could not stop that TTS item.', flags: MessageFlags.Ephemeral }).catch(() => {});
-      }
-      return;
-    }
-    return;
-  }
-
   if (!interaction.isChatInputCommand()) return;
   if (!interaction.inGuild()) {
     await interaction.reply({ content: 'This bot only accepts commands inside its private Discord server.', flags: MessageFlags.Ephemeral }).catch(() => {});
@@ -77,18 +63,17 @@ client.on(Events.MessageCreate, async (message) => {
 
     // Only normal chat text, mentions/tags and images are eligible here.
     // Link/file/GIF/video/emoji-only posts are discarded before speaker labels,
-    // provider selection or a Discord voice connection is started. /ask has its
-    // own interaction path and is intentionally unaffected by this policy.
+    // provider selection or a Discord voice connection is started.
     const speakableMessage = buildSpeakableMessage(message);
     if (!speakableMessage) return;
 
     const preprocessStartedAt = performance.now();
     const speech = prepareSpeechVariants(speakableMessage, guildSettings);
     const preprocessMs = performance.now() - preprocessStartedAt;
-    const geminiText = speech.geminiText || speech.googleText;
-    if (!geminiText) return;
-    const googleText = speech.googleText || geminiText;
-    const verificationText = speech.geminiVerificationText || geminiText;
+    const localText = speech.localText || speech.googleText;
+    if (!localText) return;
+    const googleText = speech.googleText || localText;
+    const verificationText = speech.verificationText || localText;
     const assignedVoice = getOrAssignTtsVoice(message.guild.id, message.author.id);
     if (isUserTtsOptedOut(message.guild.id, message.author.id)) return;
 
@@ -97,7 +82,7 @@ client.on(Events.MessageCreate, async (message) => {
     // so prefetched audio cannot be consumed before the subscription is Ready.
     const connectionPromise = connectToVoiceChannel(message.guild, message.channel, { allowMove: false });
     connectionPromise.catch(() => {});
-    const enqueueStatus = enqueue(message.guild.id, geminiText, {
+    const enqueueStatus = enqueue(message.guild.id, localText, {
       messageId: message.id,
       voiceChannelId: message.channel.id,
       speakerLabel: speech.speakerLabel,

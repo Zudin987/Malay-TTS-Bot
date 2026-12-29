@@ -7,6 +7,7 @@ import re
 import subprocess
 import urllib.request
 import zipfile
+from tiny_package import portable_files, PIN
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SOURCES = json.loads((ROOT / 'scripts/runtime-sources.json').read_text())
@@ -20,7 +21,7 @@ def digest(data):
 
 def allowed_source(name):
     p = pathlib.PurePosixPath(name)
-    return name in ROOT_FILES or (len(p.parts) == 1 and p.suffix in ('.cmd', '.vbs')) or (p.parts[0] == 'src' and p.suffix == '.js') or (p.parts[0] == 'config' and p.suffix == '.json')
+    return name in ROOT_FILES or (len(p.parts) == 1 and p.suffix in ('.cmd', '.vbs')) or (p.parts[0] == 'src' and p.suffix in ('.js', '.py', '.txt')) or (p.parts[0] == 'config' and p.suffix == '.json')
 
 
 def safe_name(name):
@@ -91,6 +92,7 @@ def build(archives, output, commit):
                 if target in files:
                     raise ValueError(f'Duplicate package path: {target}')
                 files[target] = z.read(entry)
+    files.update(portable_files(archives / 'tinytts'))
     node_exe = f'runtime/node-v{SOURCES["node"]["version"]}-win-x64/node.exe'
     if digest(files[node_exe]) != SOURCES['node']['executableSha256']:
         raise ValueError('Bundled node.exe checksum mismatch')
@@ -98,7 +100,7 @@ def build(archives, output, commit):
         if required not in files:
             raise ValueError(f'Missing runtime component: {required}')
     version = json.loads(files['package.json'])['version']
-    manifest = {'version': version, 'sourceCommit': commit, 'runtimes': SOURCES, 'files': {name: digest(data) for name, data in sorted(files.items())}}
+    manifest = {'version': version, 'sourceCommit': commit, 'runtimes': {**SOURCES, 'tinytts': PIN}, 'files': {name: digest(data) for name, data in sorted(files.items())}}
     files['release-manifest.json'] = (json.dumps(manifest, indent=2, sort_keys=True) + '\n').encode()
     output.mkdir(parents=True, exist_ok=True)
     target = output / f'Malay-TTS-Bot-v{version}-CLEAN.zip'

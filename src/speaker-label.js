@@ -4,7 +4,12 @@ import { spawnManagedProcess, terminateChild } from './child-processes.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { dataDir, settings } from './config.js';
-import { synthesizeGoogleMalay } from './providers/google.js';
+import { synthesize } from './tts.js';
+
+async function synthesizeLabel(text, { signal } = {}) {
+  const result = await synthesize(text, { signal, voice: 'malay_female' });
+  return result.audioFormat === 's16le' ? { pcm: result.audioBuffer } : result.audioBuffer;
+}
 import { getFfmpegPath } from './ffmpeg.js';
 import { cancellationError, deadlineSignal, raceWithSignal, throwIfAborted } from './cancellation.js';
 
@@ -168,7 +173,7 @@ export async function pruneSpeakerLabelCache({ force = false } = {}) {
 }
 
 async function generateAndCache(label, key, signal, {
-  synthesizeImpl = synthesizeGoogleMalay,
+  synthesizeImpl = synthesizeLabel,
   decodeImpl = decodeAudioToSpeakerPcm,
   mkdirImpl = fs.mkdir,
   writeFileImpl = fs.writeFile,
@@ -187,7 +192,8 @@ async function generateAndCache(label, key, signal, {
   try {
     const mp3 = await raceWithSignal(synthesizeImpl(speakText, googleOptions(signal)), signal);
     throwIfAborted(signal);
-    const pcm = await raceWithSignal(decodeImpl(mp3, { signal }), signal);
+    const pcm = mp3?.pcm ?? await raceWithSignal(decodeImpl(mp3, { signal }), signal);
+    if (!validPcm(pcm)) throw new Error("Invalid speaker label PCM.");
     throwIfAborted(signal);
     await writeFileImpl(temp, pcm);
     throwIfAborted(signal);
