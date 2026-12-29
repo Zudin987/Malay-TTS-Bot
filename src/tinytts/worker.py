@@ -126,4 +126,13 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if "--self-test" in sys.argv[2:]:
+        # Fixed, non-private inputs allow detailed Python diagnostics in doctor/CI.
+        engine = Engine()
+        for phrase in ("Selamat pagi semua.", "Jom join party, boss dah spawn."):
+            pcm = engine.speak(phrase, "malay_female", "en-my")
+            if len(pcm) < 4800:
+                raise RuntimeError("Local speech probe returned too little audio")
+        print("Tiny-TTS local self-test passed", flush=True)
+    else:
+        main()

@@ -2,20 +2,30 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { startBot } from '../src/bootstrap.js';
 import { readInstanceRecord } from '../src/single-instance.js';
 
 const root = path.resolve(import.meta.dirname, '..');
 assert.equal(process.cwd().toLowerCase(), root.toLowerCase());
 const gracefulMode = fs.existsSync(path.join(root, 'data', 'ci-graceful-mode'));
-await startBot({ directory: root, loadApp: async () => {
+await startBot({ directory: root, startupTimeoutMs: 90000, loadApp: async () => {
   const account = execFileSync('whoami.exe', ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8', windowsHide: true });
   assert.match(account, /S-1-5-18/u);
   assert.equal(process.versions.node, '24.19.0');
   const { synthesize, restartTtsRuntime } = await import('../src/tts.js');
   const { synthesizeTiny } = await import('../src/providers/tiny.js');
+  // A failed local-only probe must expose the exact runtime error, not mask it
+  // behind fallback. All sentences here are fixed fixtures.
+  const python = path.join(root, 'runtime', 'tinytts', 'python', 'python.exe');
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => /^(SystemRoot|WINDIR|TEMP|TMP|TMPDIR|HOME|USERPROFILE)$/iu.test(key)));
+  env.PATH = path.dirname(python);
+  const probe = spawnSync(python, ['-I', '-B', '-X', 'utf8', '-u', path.join(root, 'src', 'tinytts', 'worker.py'), path.join(root, 'runtime', 'tinytts', 'model'), '--self-test'], { cwd: path.join(root, 'runtime', 'tinytts'), env, encoding: 'utf8', windowsHide: true, timeout: 25000, maxBuffer: 256000 });
+  assert.equal(probe.status, 0, 'Tiny-TTS Windows self-test: ' + (probe.error?.message ?? '') + '\n' + (probe.stderr ?? '') + '\n' + (probe.stdout ?? ''));
+  assert.match(probe.stdout, /Tiny-TTS local self-test passed/u);
   for (const sentence of ['Selamat pagi semua.', 'Jom join party, boss dah spawn.']) {
+    const local = await synthesizeTiny(sentence, { voice: 'malay_female' });
+    assert.ok(local.length >= 4800);
     const speech = await synthesize(sentence, { voice: 'malay_female' }, { tiny: synthesizeTiny, google: () => { throw new Error('Local smoke must not use Google'); } });
     assert.equal(speech.provider, 'tiny-tts');
     assert.equal(speech.sampleRate, 24000);

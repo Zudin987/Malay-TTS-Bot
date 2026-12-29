@@ -79,16 +79,17 @@ else fail(`Node.js ${process.versions.node}; this bot requires Node 24.x`);
 const tinyPython = path.join(rootDir, 'runtime', 'tinytts', 'python', process.platform === 'win32' ? 'python.exe' : 'bin/python3');
 const tinyModel = path.join(rootDir, 'runtime', 'tinytts', 'model');
 if (fs.existsSync(tinyPython)) {
-  const probe = spawnSync(tinyPython, ['-I', '-B', '-u', path.join(rootDir, 'src', 'tinytts', 'worker.py'), tinyModel], {
-    input: JSON.stringify({ id: 1, text: 'Selamat pagi, apa khabar?', voice: 'malay_female', lang: 'ms' }) + '\n',
+  const probe = spawnSync(tinyPython, ['-I', '-B', '-X', 'utf8', '-u', path.join(rootDir, 'src', 'tinytts', 'worker.py'), tinyModel, '--self-test'], {
     encoding: 'utf8', windowsHide: true, timeout: 20000, maxBuffer: 3000000,
     env: Object.fromEntries(Object.entries(process.env).filter(([key]) => /^(SystemRoot|WINDIR|TEMP|TMP|TMPDIR|HOME|USERPROFILE)$/iu.test(key)))
   });
   try {
-    const [ready, response] = probe.stdout.trim().split(/\r?\n/u).map(JSON.parse);
-    if (probe.status !== 0 || !ready.ready || Buffer.from(response.pcm ?? '', 'base64').length < 4800) throw new Error();
+    if (probe.status !== 0 || !/Tiny-TTS local self-test passed/u.test(probe.stdout)) throw new Error();
     pass('Tiny-TTS XL INT8 real local speech');
-  } catch { fail('Tiny-TTS local model probe failed; re-extract the clean package'); }
+  } catch { fail('Tiny-TTS local model probe failed; re-extract the clean package');
+    // This subprocess sees fixed diagnostic phrases only, never Discord messages.
+    console.error(String(probe.error?.message || probe.stderr || probe.stdout || 'No runtime diagnostics').slice(0, 4000));
+  }
 } else if (process.platform === 'win32') fail('Bundled Tiny-TTS portable runtime missing');
 else warn('Tiny-TTS runtime not installed; Google fallback only on this machine');
 

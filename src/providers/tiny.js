@@ -44,14 +44,14 @@ function start() {
   const promise = new Promise((a, b) => { resolve = a; reject = b; });
   promise.catch(() => {});
   ready = { promise, resolve, reject };
-  const proc = spawnManagedProcess(python, ['-I', '-B', '-u', script, model], {
+  const proc = spawnManagedProcess(python, ['-I', '-B', '-X', 'utf8', '-u', script, model], {
     cwd: runtime, env: localEnv(), windowsHide: true, stdio: ['pipe', 'pipe', 'ignore']
   });
   child = proc;
   let line = '';
   proc.stdin.on('error', () => { if (child === proc) reset(new Error('Tiny-TTS input closed.')); });
   proc.on('error', () => { if (child === proc) reset(new Error('Tiny-TTS failed to start.')); });
-  proc.on('close', () => { if (child === proc) reset(new Error('Tiny-TTS exited.')); });
+  proc.on('close', (code) => { if (child === proc) reset(new Error('Tiny-TTS exited (code ' + (Number.isInteger(code) ? code : 'unknown') + ').')); });
   proc.stdout.setEncoding('utf8');
   proc.stdout.on('data', (chunk) => {
     if (child !== proc) return;
@@ -65,7 +65,7 @@ function start() {
         if (msg.ready === true) { ready?.resolve(); continue; }
         if (!pending || pending.id !== msg.id) throw new Error('Unexpected worker response.');
         const request = pending; pending = null;
-        if (msg.error) request.reject(new Error('Tiny-TTS synthesis failed.'));
+        if (msg.error) request.reject(new Error('Tiny-TTS synthesis failed (' + (/^[A-Za-z][A-Za-z0-9_]{0,63}$/u.test(msg.error) ? msg.error : 'unknown') + ').'));
         else {
           const pcm = Buffer.from(msg.pcm ?? '', 'base64');
           if (!pcm.length || pcm.length % 2 || pcm.length > 2_160_000) request.reject(new Error('Tiny-TTS returned invalid PCM.'));

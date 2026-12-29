@@ -46,7 +46,7 @@ try {
     if ($Attempt -eq 2) { [IO.File]::WriteAllText($GracefulModePath, 'graceful') }
     else { Remove-Item -LiteralPath $GracefulModePath -Force -ErrorAction SilentlyContinue }
     Start-ScheduledTask -TaskName $TaskName
-    $Deadline = [DateTime]::UtcNow.AddSeconds(45)
+    $Deadline = [DateTime]::UtcNow.AddSeconds(100)
     while (!(Test-Path -LiteralPath $ResultPath) -and [DateTime]::UtcNow -lt $Deadline) { Start-Sleep -Milliseconds 200 }
     if (!(Test-Path -LiteralPath $ResultPath)) {
       $Diagnostic = Join-Path $PackagePath 'data\ci-system-error.txt'
