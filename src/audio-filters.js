@@ -27,7 +27,7 @@ export function getPeakLimiterOptions(audioPipeline = {}) {
 export function getProviderGain(provider, providerGain = {}) {
   const name = String(provider ?? '').trim().toLowerCase();
   if (name === 'google-ms') return clampNumber(providerGain?.googleMs, 1.5, 0, 2);
-  if (name.startsWith('gemini')) return clampNumber(providerGain?.geminiLive, 1.0, 0, 2);
+  if (name === 'tiny-tts') return clampNumber(providerGain?.tinyTts, 1.0, 0, 2);
   return 1;
 }
 

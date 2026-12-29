@@ -1,4 +1,4 @@
-export function getTtsRestartBlockers({ guildIds = [], getAudioStatus, getProviderStatus, getAskStatus, getLabelStatus } = {}) {
+export function getTtsRestartBlockers({ guildIds = [], getAudioStatus, getProviderStatus, getLabelStatus } = {}) {
   const uniqueGuildIds = [...new Set((guildIds ?? []).map((value) => String(value ?? '').trim()).filter(Boolean))];
   const busyGuilds = [];
 
@@ -12,17 +12,16 @@ export function getTtsRestartBlockers({ guildIds = [], getAudioStatus, getProvid
   }
 
   const provider = typeof getProviderStatus === 'function' ? (getProviderStatus() ?? {}) : {};
-  const limiter = provider.geminiLimiter ?? {};
-  const providerActive = Math.max(0, Number(limiter.active) || 0);
+  const limiter = provider.limiter ?? {};
+  const providerActive = Math.max(0, Number(limiter.active) || 0) + Math.max(0, Number(provider.googleActive) || 0);
   const providerQueued = Math.max(0, Number(limiter.queued) || 0);
-  const askActive = Math.max(0, Number(getAskStatus?.()?.active) || 0);
   const labelActive = Math.max(0, Number(getLabelStatus?.()?.inflight) || 0);
 
   return {
-    safe: busyGuilds.length === 0 && providerActive === 0 && providerQueued === 0 && askActive === 0 && labelActive === 0,
+    safe: busyGuilds.length === 0 && providerActive === 0 && providerQueued === 0 && labelActive === 0,
     busyGuilds,
     providerActive,
-    providerQueued, askActive, labelActive
+    providerQueued, labelActive
   };
 }
 
@@ -36,8 +35,7 @@ export function describeTtsRestartBlockers(blockers = {}) {
   }
   const active = Math.max(0, Number(blockers.providerActive) || 0);
   const waiting = Math.max(0, Number(blockers.providerQueued) || 0);
-  if (active || waiting) parts.push(`Gemini work ${active} active • ${waiting} waiting`);
-  if (blockers.askActive) parts.push(`/ask ${blockers.askActive} active`);
+  if (active || waiting) parts.push(`Tiny-TTS work ${active} active • ${waiting} waiting`);
   if (blockers.labelActive) parts.push(`speaker labels ${blockers.labelActive} active`);
   return parts.join(' • ') || 'runtime busy';
 }

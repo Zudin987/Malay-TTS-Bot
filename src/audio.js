@@ -34,12 +34,6 @@ function clampNumber(value, fallback, min, max) {
   return Math.max(min, Math.min(parsed, max));
 }
 function clampInteger(value, fallback, min, max) { return Math.floor(clampNumber(value, fallback, min, max)); }
-function isAskQueueItem(item) { return String(item?.messageId ?? '').startsWith('ask:'); }
-function getPlayerStartTimeoutMs(item) {
-  if (!isAskQueueItem(item)) return 10_000;
-  return clampInteger(settings.audioPipeline?.askAudibilityTimeoutMs, 3500, 500, 6000);
-}
-
 function getAdaptiveQueueOptions() {
   const configured = settings.adaptiveQueue && typeof settings.adaptiveQueue === 'object' ? settings.adaptiveQueue : {};
   return {
@@ -114,10 +108,9 @@ function createQueueItem(text, metadata = {}) {
     forceBuffered: metadata.forceBuffered === true,
     noPrefetch: metadata.noPrefetch === true,
     protectFromOverflow: metadata.protectFromOverflow === true,
-    askSequence: Math.max(0, Number(metadata.askSequence) || 0),
     recoveryAttempt: Math.max(0, Number(metadata.recoveryAttempt) || 0),
     isRecovery: metadata.isRecovery === true,
-    skipLive: metadata.skipLive === true,
+    skipPrimary: metadata.skipPrimary === true,
     replayAudioBuffer: Buffer.isBuffer(metadata.replayAudioBuffer) ? metadata.replayAudioBuffer : null,
     replayAudioFormat: metadata.replayAudioFormat ? String(metadata.replayAudioFormat) : null,
     replayMimeType: metadata.replayMimeType ? String(metadata.replayMimeType) : null,
@@ -248,19 +241,15 @@ function startGeneration(guildId, item, { prefetch = false } = {}) {
     return item.generation;
   }
 
-  const buffered = item.forceBuffered;
-  item.generationMode = buffered ? 'buffered' : prefetch ? 'streaming-prefetch' : 'streaming';
+  item.generationMode = 'buffered';
   const base = synthesize(item.text, {
     guildId, userId: item.userId, voice: item.voice, googleText: item.googleText,
-    liveStreamOutput: buffered ? false : undefined,
-    skipLive: item.skipLive,
+    skipPrimary: item.skipPrimary,
     prefetch,
     promotionSignal: item.foregroundController.signal,
     signal: item.abortController.signal
   });
-  item.generation = prefetch && !buffered
-    ? base.then((generated) => createPrefetchSpool(generated, item.abortController.signal))
-    : base;
+  item.generation = base;
   item.generation.catch(() => {});
   return item.generation;
 }
@@ -494,7 +483,7 @@ function buildTranscriptTextTail(item, transcript) {
   return tail || null;
 }
 
-function scheduleRecovery(guildId, state, item, error, { replay = null, fullRetry = false, replacementText = null, forceSkipLive = null } = {}) {
+function scheduleRecovery(guildId, state, item, error, { replay = null, fullRetry = false, replacementText = null, forceSkipPrimary = null } = {}) {
   const maximum = getStreamCutoffRecoveryAttempts();
   const recoveryText = String(replacementText || item.text || '').trim();
   if (item.cancelled || item.logicalJob?.cancelled || item.logicalJob?.terminal || state.disposed || item.recoveryScheduled || item.recoveryAttempt >= maximum || !recoveryText) return false;
@@ -506,11 +495,11 @@ function scheduleRecovery(guildId, state, item, error, { replay = null, fullRetr
     voice: item.voice, speakerLabel: item.speakerLabel, speakerResetSeconds: item.speakerResetSeconds,
     googleText: replacementText ? recoveryText : item.googleText,
     verificationText: recoveryText, forceBuffered: true, noPrefetch: item.noPrefetch,
-    protectFromOverflow: item.protectFromOverflow, askSequence: item.askSequence,
+    protectFromOverflow: item.protectFromOverflow,
     recoveryAttempt: item.recoveryAttempt + 1, isRecovery: true,
     recoveryEpoch: item.recoveryEpoch,
-    skipLive: regeneratedTail ? true : fullRetry
-      ? (forceSkipLive == null ? Boolean(item.skipLive || String(error?.provider || '').includes('live')) : Boolean(forceSkipLive))
+    skipPrimary: regeneratedTail ? true : fullRetry
+      ? (forceSkipPrimary == null ? Boolean(item.skipPrimary || String(error?.provider || '').includes('tiny-tts')) : Boolean(forceSkipPrimary))
       : true,
     replayAudioBuffer: replay?.audioBuffer || null, replayAudioFormat: replay?.audioFormat || null,
     replayMimeType: replay?.mimeType || null, replaySampleRate: replay?.sampleRate || 24_000,
@@ -566,27 +555,7 @@ function handleCompletionRecovery(guildId, state, item, generated, playedMs, pla
   const completionFailure = Boolean(error && !error.cancelled);
   const hardPlaybackCutoff = isHardPlaybackCutoff(coverage);
   if (playedMs <= replayThresholdMs() && playbackFailure) {
-    if (isAskQueueItem(item)) {
-      if (playedMs > 0) {
-        // Once any /ask audio has actually progressed, never restart the full
-        // answer from the beginning. Only conservative tail recovery below is
-        // allowed, preventing duplicate speech after a late/local failure.
-      } else if (String(generated?.provider || '').startsWith('gemini') && item.recoveryAttempt === 0) {
-        const recovered = scheduleRecovery(guildId, state, item, triggerError, { fullRetry: true, forceSkipLive: true });
-        if (recovered) {
-          const reason = cancelledError('/ask Gemini audio never became audible; switching once to Google MS.');
-          try { Promise.resolve(generated?.cancel?.(reason)).catch(() => {}); } catch {}
-        }
-        return recovered;
-      } else {
-        // Google already owns this /ask attempt (either direct fallback or the
-        // one audibility retry). Do not loop. Let finally retire the failed item
-        // so following normal-chat TTS can run.
-        return false;
-      }
-    } else {
-      return scheduleRecovery(guildId, state, item, triggerError, { fullRetry: true });
-    }
+    return scheduleRecovery(guildId, state, item, triggerError, { fullRetry: true });
   }
 
   const textTail = buildTranscriptTextTail(item, transcript);
@@ -663,24 +632,6 @@ async function waitForPlaying(state, item, timeoutMs, failures = []) {
   } finally { phase.cancel(cancellationError('Player phase ended.')); phase.cleanup(); }
 }
 
-async function waitForAudiblePlaybackProgress(state, item, resource, timeoutMs, failures = []) {
-  if (!isAskQueueItem(item) || Math.max(0, Number(resource?.playbackDuration) || 0) > 0) return;
-  const maximum = Math.max(1, Number(timeoutMs) || 1);
-  const phase = deadlineSignal(item.abortController.signal, maximum, new Error(`/ask playback made no audible progress within ${Math.round(maximum)}ms.`));
-  try {
-    while (Math.max(0, Number(resource?.playbackDuration) || 0) <= 0) {
-      throwIfAborted(phase.signal);
-      let timer;
-      const tick = new Promise((resolve) => {
-        timer = setTimeout(resolve, 20);
-        timer.unref?.();
-      });
-      try { await raceWithSignal(Promise.race([tick, ...failures]), phase.signal); }
-      finally { if (timer) clearTimeout(timer); }
-    }
-  } finally { phase.cancel(cancellationError('/ask audibility check ended.')); phase.cleanup(); }
-}
-
 function expectedPlaybackTimeoutMs(item, generated, speed) {
   const safety = clampInteger(settings.audioPipeline?.playbackSafetyMs, 10_000, 3000, 30_000);
   const hardMax = clampInteger(settings.audioPipeline?.playbackHardMaxMs, 60_000, 15_000, 60_000);
@@ -689,8 +640,6 @@ function expectedPlaybackTimeoutMs(item, generated, speed) {
   if (Buffer.isBuffer(generated?.audioBuffer)) {
     if (format === 's16le') sourceMs = getPcmDurationMs(generated.audioBuffer.length, generated?.sampleRate, generated?.channels);
     else if (format === 'mp3') sourceMs = mp3DurationMs(generated.audioBuffer) || sourceMs;
-  } else if (generated?.audioStream && String(generated?.provider || '').startsWith('gemini')) {
-    sourceMs = Number(settings.geminiLive?.maxOutputAudioMs) || 45_000;
   }
   return Math.min(hardMax, Math.max(15_000, Math.round(sourceMs / Math.max(1, speed) + safety)));
 }
@@ -1052,11 +1001,11 @@ async function runQueue(guildId, state, makePipeline = createMessagePipeline) {
       const completionCheck = await brieflyResolveCompletion(generated, 0);
       const shortDuration = isSuspiciouslyShortPcm(item, generated, generated.audioBuffer.length);
       const shortTranscript = isSuspiciousTranscript(item, completionCheck.info?.transcript || generated?.transcript);
-      if (shortDuration || shortTranscript) {
+      if (shortTranscript) {
         if (shortDuration) state.suspiciousShortOutputs += 1;
         if (shortTranscript) state.transcriptCutoffs += 1;
         await cleanupGenerated(generated, { cancel: true });
-        item.generation = null; item.skipLive = true;
+        item.generation = null; item.skipPrimary = true;
         generated = await waitForGenerationOrCancellation(item, startGeneration(guildId, item));
       }
     }
@@ -1072,13 +1021,7 @@ async function runQueue(guildId, state, makePipeline = createMessagePipeline) {
     playerErrorListener = onPlayerError;
     state.player.once('error', onPlayerError);
     state.player.play(messageResource);
-    const playerStartTimeoutMs = getPlayerStartTimeoutMs(item);
-    const askAudibilityDeadline = isAskQueueItem(item) ? performance.now() + playerStartTimeoutMs : 0;
-    await waitForPlaying(state, item, playerStartTimeoutMs, [pipeline.failure, playerFailure]);
-    if (isAskQueueItem(item)) {
-      const remainingAudibilityMs = Math.max(1, askAudibilityDeadline - performance.now());
-      await waitForAudiblePlaybackProgress(state, item, messageResource, remainingAudibilityMs, [pipeline.failure, playerFailure]);
-    }
+    await waitForPlaying(state, item, 10000, [pipeline.failure, playerFailure]);
     throwIfAborted(item.abortController.signal);
     item.playbackStartedAt = performance.now();
     const messageAudibleEpoch = Date.now();
@@ -1207,54 +1150,6 @@ export function cancelUserAudio(guildId, userId) {
   return { cancelledCurrent, cancelledQueued };
 }
 
-function cancelQueuedAskItemsForUser(state, userId, newerSequence = null) {
-  const id = String(userId ?? '');
-  if (!state || !id || !Array.isArray(state.queue)) return 0;
-  const threshold = Number(newerSequence);
-  const onlyOlder = Number.isFinite(threshold) && threshold > 0;
-  let cancelled = 0;
-  const kept = [];
-  for (const item of state.queue) {
-    const isQueuedAsk = String(item?.messageId ?? '').startsWith('ask:');
-    const sequence = Math.max(0, Number(item?.askSequence) || 0);
-    const superseded = !onlyOlder || sequence === 0 || sequence < threshold;
-    if (isQueuedAsk && String(item?.userId ?? '') === id && superseded) {
-      cancelled += 1;
-      cleanupCancelledQueuedItem(item);
-    } else kept.push(item);
-  }
-  state.queue = kept;
-  return cancelled;
-}
-
-function cancelCurrentAskIfSuperseded(state, userId, newerSequence) {
-  const id = String(userId ?? '');
-  const threshold = Number(newerSequence);
-  const current = state?.currentItem;
-  if (!id || !Number.isFinite(threshold) || threshold <= 0 || !current) return false;
-  if (!String(current?.messageId ?? '').startsWith('ask:') || String(current?.userId ?? '') !== id) return false;
-  if (Number(current.firstAudibleAtEpoch) > 0) return false;
-  const currentSequence = Math.max(0, Number(current.askSequence) || 0);
-  if (currentSequence > 0 && currentSequence >= threshold) return false;
-  return cancelCurrentItem(state, 'superseded');
-}
-
-export function cancelSupersededAskAudioForUser(guildId, userId, newerSequence) {
-  const state = states.get(guildId);
-  if (!state) return { cancelledCurrent: false, cancelledQueued: 0 };
-  const cancelledQueued = cancelQueuedAskItemsForUser(state, userId, newerSequence);
-  const cancelledCurrent = cancelCurrentAskIfSuperseded(state, userId, newerSequence);
-  if (!state.running && state.voiceReady && state.queue.length) void runQueue(guildId, state);
-  return { cancelledCurrent, cancelledQueued };
-}
-
-export function cancelQueuedAskAudioForUser(guildId, userId) {
-  const state = states.get(guildId);
-  const cancelled = cancelQueuedAskItemsForUser(state, userId);
-  if (state && !state.running && state.voiceReady && state.queue.length) void runQueue(guildId, state);
-  return cancelled;
-}
-
 export function cancelMessageAudio(guildId, messageId) {
   const state = states.get(guildId);
   const id = String(messageId ?? '');
@@ -1337,4 +1232,4 @@ export function getAudioStatus(guildId) {
   };
 }
 
-export const __test = { getState, runQueue, waitForPlaying, waitForAudiblePlaybackProgress, getPlayerStartTimeoutMs, isAskQueueItem, waitForIdleWithActiveTimeout, cleanupCancelledQueuedItem, mp3DurationMs, decideSpeakerLabel, buildPcmTail, buildTranscriptTextTail, handleCompletionRecovery, getGeneratedAudioDurationMs, createQueueItem, cancelQueuedItemsForUser, cancelQueuedAskItemsForUser, cancelCurrentAskIfSuperseded, cancelCurrentItemForUser, cancelSupersededAskItemsForUser: (state, userId, newerSequence) => ({ cancelledQueued: cancelQueuedAskItemsForUser(state, userId, newerSequence), cancelledCurrent: cancelCurrentAskIfSuperseded(state, userId, newerSequence) }), dropForQueueOverflow, waitForGenerationOrCancellation, createPrefetchSpool, wireProviderToInput, scheduleRecovery, scheduleCompletionGraceCancel, canRunQueue, takeNextItem, abandonUnclaimedGeneration, hasPrefetchBarrier };
+export const __test = { getState, runQueue, waitForPlaying, waitForIdleWithActiveTimeout, cleanupCancelledQueuedItem, mp3DurationMs, decideSpeakerLabel, buildPcmTail, buildTranscriptTextTail, handleCompletionRecovery, getGeneratedAudioDurationMs, createQueueItem, cancelQueuedItemsForUser, cancelCurrentItemForUser, dropForQueueOverflow, waitForGenerationOrCancellation, createPrefetchSpool, wireProviderToInput, scheduleRecovery, scheduleCompletionGraceCancel, canRunQueue, takeNextItem, abandonUnclaimedGeneration, hasPrefetchBarrier };

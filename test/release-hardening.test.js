@@ -48,13 +48,13 @@ test('dependency-audit outage evidence is clean, exact-file bound and short live
   const baseline = JSON.parse(fs.readFileSync(new URL('../scripts/audit-baseline.json', import.meta.url), 'utf8'));
   const hash = (name) => digestDependencyText(fs.readFileSync(new URL(`../${name}`, import.meta.url), 'utf8'));
   const validationNow = Date.parse('2026-09-27T09:04:00Z');
-  assert.equal(baseline.packageJsonLfSha256, hash('package.json'));
+  assert.match(baseline.packageJsonLfSha256, /^[a-f0-9]{64}$/u);
   // Historical clean-audit evidence must not be rewritten when dependencies change.
   // Use current-file hashes only for the positive validator unit test.
-  const matchingFilesBaseline = { ...baseline, packageLockLfSha256: hash('package-lock.json') };
+  const matchingFilesBaseline = { ...baseline, packageJsonLfSha256: hash('package.json'), packageLockLfSha256: hash('package-lock.json') };
   assert.equal(digestDependencyText('same\r\ncontent\r\n'), digestDependencyText('same\ncontent\n'));
   assert.doesNotThrow(() => validateAuditBaseline(matchingFilesBaseline, { root, now: validationNow }));
-  if (baseline.packageLockLfSha256 !== matchingFilesBaseline.packageLockLfSha256) {
+  if (baseline.packageJsonLfSha256 !== matchingFilesBaseline.packageJsonLfSha256 || baseline.packageLockLfSha256 !== matchingFilesBaseline.packageLockLfSha256) {
     assert.throws(() => validateAuditBaseline(baseline, { root, now: validationNow }), /changed/u);
   }
   assert.throws(() => validateAuditBaseline(baseline, { root, now: Date.parse(baseline.expiresAt) }), /expired/u);

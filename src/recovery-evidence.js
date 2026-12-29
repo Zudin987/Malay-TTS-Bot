@@ -1,5 +1,5 @@
 // Output-audio transcription is useful evidence, but it is not authoritative:
-// Gemini can speak the full line while returning a partial transcription. A
+// A provider can speak the full line while returning a partial transcription. A
 // duration estimate is also not authoritative by itself. Tail recovery therefore
 // requires corroborating evidence from a strong duration mismatch, playback,
 // timeout, or hard-cutoff signal.

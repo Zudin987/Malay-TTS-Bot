@@ -3,7 +3,6 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { fatalLogSync, flushLogs, installLogger } from './logger.js';
 import { acquireSingleInstanceLock, defaultInstanceDirectory } from './single-instance.js';
-import { getGeminiApiKeyRoundRobinStatus } from './gemini-key-config.js';
 import { terminateAllChildren } from './child-processes.js';
 
 export async function startBot({ directory = defaultInstanceDirectory, loadApp = () => import('./index.js'), startupTimeoutMs = 45000 } = {}) {
@@ -43,8 +42,6 @@ export async function startBot({ directory = defaultInstanceDirectory, loadApp =
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   installLogger();
   try {
-    const keys = getGeminiApiKeyRoundRobinStatus();
-    console.log(`[gemini-keys] ${keys.configuredCount} unique keys configured; round-robin slots ${keys.configuredSlots.join(', ') || 'none'}; first slot ${keys.startSlot ?? 'none'}.`);
     await startBot();
   } catch (error) {
     fatalLogSync('[fatal-startup]', error instanceof Error ? error : new Error(String(error)));

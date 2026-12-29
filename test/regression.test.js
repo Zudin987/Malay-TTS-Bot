@@ -8,9 +8,6 @@ process.env.DISCORD_GUILD_ID ||= '123456789012345678';
 const { settings, __test: configTest } = await import('../src/config.js');
 const { truncateSpeechNaturally } = await import('../src/preprocess.js');
 const { splitGoogleText } = await import('../src/providers/google.js');
-const voices = await import('../src/voices.js');
-const live = await import('../src/providers/gemini-live.js');
-const tts = await import('../src/tts.js');
 const { __test: storeTest } = await import('../src/store.js');
 const metrics = await import('../src/tts-metrics.js');
 const audio = await import('../src/audio.js');
@@ -19,26 +16,12 @@ const { cleanDiscordFormatting } = await import('../src/text-discord.js');
 const { selectPrefetchCandidates } = await import('../src/prefetch-plan.js');
 const singleInstance = await import('../src/single-instance.js');
 const { buildAudioFilters } = await import('../src/audio-filters.js');
-const geminiSpeechText = await import('../src/gemini-speech-text.js');
 
 function graphemeCount(value) {
   if (typeof Intl.Segmenter === 'function') return [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(String(value))].length;
   return Array.from(String(value)).length;
 }
 
-test('settings normalization removes forbidden merge and multi-turn controls', () => {
-  const normalized = configTest.normalizeSettings({
-    rapidMerge: { enabled: true },
-    adaptiveQueue: { queuedMergeEnabled: true },
-    geminiLive: { maxTurnsPerSession: 99, voices: ['Fake'], streamOutput: false, profile: { messageTemplate: 'SPEECH_TEXT_START\n{{text}}\nSPEECH_TEXT_END' } }
-  });
-  assert.equal('rapidMerge' in normalized, false);
-  assert.equal('queuedMergeEnabled' in normalized.adaptiveQueue, false);
-  assert.equal('maxTurnsPerSession' in normalized.geminiLive, false);
-  assert.equal('voices' in normalized.geminiLive, false);
-  assert.equal('streamOutput' in normalized.geminiLive, false);
-  assert.equal('messageTemplate' in normalized.geminiLive.profile, false);
-});
 
 
 test('settings clamp speaker reset/cache/runtime watchdog values', () => {
@@ -76,27 +59,8 @@ test('Google chunking is grapheme-safe and each chunk respects 200 graphemes', (
 });
 
 
-test('Gemini audio-tag neutralizer preserves bracket contents without control syntax', () => {
-  assert.equal(geminiSpeechText.neutralizeGeminiAudioTags('weh [laughs] bodoh [very fast]'), 'weh (laughs) bodoh (very fast)');
-  assert.equal(geminiSpeechText.neutralizeGeminiAudioTags('array [1,2,3] ok'), 'array (1,2,3) ok');
-  assert.equal(geminiSpeechText.neutralizeGeminiAudioTags('unclosed [laughs'), 'unclosed [laughs');
-});
 
-test('Gemini prompt builders do not invent words into Malay shorthand', () => {
-  const source = 'aku nk pergi kedai';
-  const liveTurn = live.buildTurnPrompt(source, {});
-  assert.ok(liveTurn.realtimeText.includes(source));
-  assert.equal(liveTurn.realtimeText.includes('aku nk pergi ke kedai'), false);
-  assert.equal(liveTurn.realtimeText.includes('bro'), false);
-});
 
-test('Gemini Live boundary close/setup errors are transport/setup classified', () => {
-  const boundary = live.__test.makeBoundary('SPEECH_TEXT_END');
-  assert.equal('SPEECH_TEXT_END'.includes(boundary.end), false);
-  const error = live.__test.closeError({ code: 1006, reason: 'socket closed' }, true);
-  assert.equal(error.setupLike, true);
-  assert.equal(error.transportLike, true);
-});
 
 test('guild-store normalization rejects malformed containers and clamps reset', () => {
   const normalized = storeTest.normalizeGuild({
@@ -179,7 +143,7 @@ test('late completion transcript recovers only the missing spoken suffix', async
   assert.equal(state.queue.length, 1);
   assert.equal(state.queue[0].text, 'kedai membeli beras');
   assert.equal(state.queue[0].isRecovery, true);
-  assert.equal(state.queue[0].skipLive, true);
+  assert.equal(state.queue[0].skipPrimary, true);
 });
 
 test('late cutoff without a verified lexical tail never guesses a resume fraction', () => {
@@ -292,113 +256,9 @@ test('Google first-chunk timeout does not truncate a valid later parallel chunk'
   assert.equal(completed.audioBytes, 600);
 });
 
-test('Gemini Live budget cancellation keeps the original reason intact and enters provider cooldown', () => {
-  const reason = tts.__test.makeBudgetError('gemini-3.1-live', 3500);
-  const wrapped = live.__test.cancellationError(reason);
-  assert.equal(reason.cancelled, undefined);
-  assert.equal(reason.budgetLike, true);
-  assert.equal(wrapped.cancelled, true);
-  assert.equal(wrapped.budgetLike, true);
 
-  const state = tts.__test.newProviderState();
-  tts.__test.setProviderFailure(state, wrapped, { errorCooldownSeconds: 15 }, { phase: 'initial', budget: true });
-  assert.equal(state.failureCount, 1);
-  assert.equal(state.budgetMissCount, 1);
-  assert.match(state.cooldownReason, /first-audio budget/);
-  assert.ok(state.cooldownUntil > Date.now());
-});
 
-test('Gemini Live closes streaming audio promptly when generation is done even without turnComplete', async () => {
-  class FakeSocket {
-    constructor() {
-      this.readyState = 0;
-      queueMicrotask(() => { this.readyState = 1; this.onopen?.(); });
-    }
-    send(raw) {
-      const message = JSON.parse(raw);
-      if (message.setup) {
-        setTimeout(() => this.onmessage?.({ data: JSON.stringify({ setupComplete: {} }) }), 5);
-        return;
-      }
-      if (message.realtimeInput) {
-        const audio = Buffer.alloc(1200, 3).toString('base64');
-        setTimeout(() => this.onmessage?.({ data: JSON.stringify({ serverContent: { modelTurn: { parts: [{ inlineData: { data: audio, mimeType: 'audio/pcm;rate=24000' } }] } } }) }), 10);
-        setTimeout(() => this.onmessage?.({ data: JSON.stringify({ serverContent: { generationComplete: true } }) }), 25);
-      }
-    }
-    close() { this.readyState = 3; }
-  }
 
-  const started = Date.now();
-  const generated = await live.synthesizeGeminiLive('ujian tamat audio', 'Charon', {
-    apiKey: 'test-key', webSocketFactory: () => new FakeSocket(), firstAudioTimeoutMs: 500,
-    streamIdleTimeoutMs: 1200, audioEndGraceMs: 300, maxOutputAudioMs: 6000, retryCount: 0
-  });
-  let bytes = 0;
-  for await (const chunk of generated.audioStream) bytes += Buffer.from(chunk).length;
-  assert.equal(bytes, 1200);
-  assert.ok(Date.now() - started < 500, `audio stream stayed open for ${Date.now() - started}ms`);
-  generated.cancel(new Error('test cleanup'));
-  await assert.rejects(generated.completion);
-});
-
-test('Gemini Live audio-end grace closes audio before the longer stream-idle timeout when completion markers are missing', async () => {
-  class FakeSocket {
-    constructor() {
-      this.readyState = 0;
-      queueMicrotask(() => { this.readyState = 1; this.onopen?.(); });
-    }
-    send(raw) {
-      const message = JSON.parse(raw);
-      if (message.setup) {
-        setTimeout(() => this.onmessage?.({ data: JSON.stringify({ setupComplete: {} }) }), 5);
-        return;
-      }
-      if (message.realtimeInput) {
-        const audio = Buffer.alloc(1200, 4).toString('base64');
-        setTimeout(() => this.onmessage?.({ data: JSON.stringify({ serverContent: { modelTurn: { parts: [{ inlineData: { data: audio, mimeType: 'audio/pcm;rate=24000' } }] } } }) }), 10);
-      }
-    }
-    close() { this.readyState = 3; }
-  }
-
-  const started = Date.now();
-  const generated = await live.synthesizeGeminiLive('ujian grace audio', 'Charon', {
-    apiKey: 'test-key', webSocketFactory: () => new FakeSocket(), firstAudioTimeoutMs: 500,
-    streamIdleTimeoutMs: 2200, audioEndGraceMs: 300, maxOutputAudioMs: 6000, retryCount: 0
-  });
-  let bytes = 0;
-  const keepAlive = setTimeout(() => {}, 1800);
-  try {
-    for await (const chunk of generated.audioStream) bytes += Buffer.from(chunk).length;
-  } finally {
-    clearTimeout(keepAlive);
-  }
-  const elapsed = Date.now() - started;
-  assert.equal(bytes, 1200);
-  assert.ok(elapsed >= 1200 && elapsed < 1900, `adaptive audio-end grace elapsed=${elapsed}ms`);
-  generated.cancel(new Error('test cleanup'));
-  await assert.rejects(generated.completion);
-});
-
-test('buffered prefetch becomes playable when audio ends without waiting for delayed completion metadata', async () => {
-  let resolveCompletion;
-  const completion = new Promise((resolve) => { resolveCompletion = resolve; });
-  async function* stream() {
-    yield Buffer.alloc(400, 1);
-    yield Buffer.alloc(500, 2);
-  }
-  const started = Date.now();
-  const buffered = await tts.__test.bufferGenerated({ audioStream: stream(), completion, cancel() {}, audioFormat: 's16le' });
-  assert.equal(buffered.audioBuffer.length, 900);
-  assert.ok(Date.now() - started < 100);
-  let completed = false;
-  buffered.completion.then(() => { completed = true; });
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(completed, false);
-  resolveCompletion({ audioBytes: 900 });
-  await buffered.completion;
-});
 
 test('TTS opt-out cancellation removes this user queued/prefetched items and aborts current work only', async () => {
   const current = audio.__test.createQueueItem('current', { userId: '42' });
@@ -428,14 +288,6 @@ test('TTS opt-out cancellation removes this user queued/prefetched items and abo
   await new Promise((resolve) => setImmediate(resolve));
 });
 
-test('current defaults keep adaptive Live grace and faster cached speaker labels', () => {
-  const normalized = configTest.normalizeSettings({});
-  assert.equal(normalized.geminiLive.audioEndGraceMs, 650);
-  assert.equal(normalized.speakerLabel.speed, 1.15);
-  assert.equal(normalized.speakerLabel.gapMs, 75);
-  assert.equal(normalized.speakerLabel.gain, 1.5);
-  assert.equal(normalized.fixedVolume, 0.6);
-});
 
 
 
@@ -588,160 +440,23 @@ test('prelude/setup failure aborts overlapped provider work that was never hande
 });
 
 
-test('voice pool is restricted to the approved six Gemini voices', () => {
-  assert.deepEqual(voices.GEMINI_VOICES, ['Charon', 'Orus', 'Schedar', 'Gacrux', 'Vindemiatrix', 'Despina']);
-  assert.equal(voices.GEMINI_VOICE_OPTIONS.find((v) => v.name === 'Despina')?.style, 'Smooth');
-  assert.equal(voices.GEMINI_VOICE_OPTIONS.find((v) => v.name === 'Vindemiatrix')?.style, 'Gentle');
-});
-
-test('Gemini HTTP classification keeps generic 403 model-specific and 401 globally auth-like', () => {
-  const forbidden = new live.GeminiLiveError('Model is not available for this project', { code: 403, status: 'PERMISSION_DENIED' });
-  assert.equal(forbidden.authLike, false);
-  assert.equal(forbidden.permissionLike, true);
-  const badKey = new live.GeminiLiveError('API key invalid', { code: 401, status: 'UNAUTHENTICATED' });
-  assert.equal(badKey.authLike, true);
-});
-
-test('Gemini Live code 400 is deterministic config-like and preserves server detail', () => {
-  const error = new live.GeminiLiveError('Unknown field example', { code: 400, status: 'INVALID_ARGUMENT' });
-  assert.equal(error.configLike, true);
-  assert.match(error.message, /Unknown field example/);
-});
-
-test('provider quota circuit breaker escalates 15s -> 60s -> 300s', () => {
-  const state = tts.__test.newProviderState();
-  const error = Object.assign(new Error('quota'), { quotaLike: true });
-  const now = Date.now();
-  tts.__test.setProviderFailure(state, error, {}, { key: 'livePrimary' });
-  assert.ok(state.cooldownUntil - now >= 14_000);
-  assert.match(state.cooldownReason, /x1/);
-  tts.__test.setProviderFailure(state, error, {}, { key: 'livePrimary' });
-  assert.ok(state.cooldownUntil - now >= 59_000);
-  assert.match(state.cooldownReason, /x2/);
-  tts.__test.setProviderFailure(state, error, {}, { key: 'livePrimary' });
-  assert.ok(state.cooldownUntil - now >= 299_000);
-  assert.match(state.cooldownReason, /x3/);
-  tts.restartTtsRuntime();
-});
-
-test('daily quota cooldown targets the next Pacific reset instead of short retry', () => {
-  const now = Date.now();
-  const reset = tts.__test.pacificDailyResetMs(now);
-  assert.ok(reset > now + 60_000);
-  assert.ok(reset < now + 27 * 60 * 60 * 1000);
-});
-
-test('deterministic provider config failure stays disabled until settings signature changes', () => {
-  const state = tts.__test.newProviderState();
-  const signature = tts.__test.providerConfigSignature('livePrimary');
-  const error = Object.assign(new Error('HTTP 400 invalid request'), { configLike: true });
-  tts.__test.setProviderFailure(state, error, {}, { key: 'livePrimary', configSignature: signature });
-  assert.equal(state.disabledUntilConfigChange, true);
-  assert.equal(tts.__test.providerReady('livePrimary', state, signature), false);
-  assert.equal(tts.__test.providerReady('livePrimary', state, `${signature}-changed`), true);
-});
-
-test('rapid Gemini quota failures enter temporary Google-first burst bypass', () => {
-  tts.restartTtsRuntime();
-  tts.__test.recordGeminiQuotaFailure('livePrimary');
-  tts.__test.recordGeminiQuotaFailure('livePrimary');
-  const status = tts.getTtsProviderStatus();
-  assert.equal(status.burstBypassActive, true);
-  assert.ok(status.burstBypassRemainingSeconds > 0);
-  tts.restartTtsRuntime();
-});
-
-test('global Gemini limiter allows only two active generations by default', async () => {
-  const one = await tts.__test.acquireGeminiSlot(0);
-  const two = await tts.__test.acquireGeminiSlot(0);
-  let thirdReady = false;
-  const thirdPromise = tts.__test.acquireGeminiSlot(1).then((release) => { thirdReady = true; return release; });
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(thirdReady, false);
-  one();
-  const three = await thirdPromise;
-  assert.equal(thirdReady, true);
-  two();
-  three();
-});
 
 
-test('RPD-only quota wording is recognized as a daily quota', () => {
-  const error = new live.GeminiLiveError('RPD quota exceeded', { code: 429, status: 'RESOURCE_EXHAUSTED' });
-  assert.equal(error.quotaLike, true);
-  assert.equal(error.dailyQuotaLike, true);
-});
-
-test('HTTP 400 that explicitly reports quota is treated as quota before config-disable', () => {
-  const state = tts.__test.newProviderState();
-  const error = new live.GeminiLiveError('Daily requests per day quota exceeded', { code: 400, status: 'RESOURCE_EXHAUSTED' });
-  assert.equal(error.configLike, true);
-  assert.equal(error.quotaLike, true);
-  assert.equal(error.dailyQuotaLike, true);
-  tts.__test.setProviderFailure(state, error, {}, { key: 'livePrimary', configSignature: 'x' });
-  assert.equal(state.disabledUntilConfigChange, false);
-  assert.match(state.cooldownReason, /daily quota/);
-  tts.restartTtsRuntime();
-});
 
 
-test('Gemini limiter prefers foreground waiters over later prefetch waiters', async () => {
-  const one = await tts.__test.acquireGeminiSlot(0);
-  const two = await tts.__test.acquireGeminiSlot(0);
-  const order = [];
-  const prefetch = tts.__test.acquireGeminiSlot(1).then((release) => { order.push('prefetch'); return release; });
-  const foreground = tts.__test.acquireGeminiSlot(0).then((release) => { order.push('foreground'); return release; });
-  one();
-  const fgRelease = await foreground;
-  assert.deepEqual(order, ['foreground']);
-  fgRelease();
-  const preRelease = await prefetch;
-  assert.deepEqual(order, ['foreground', 'prefetch']);
-  two();
-  preRelease();
-});
 
-test('default style uses prompt-level calm pacing and does not inject SSML tags', () => {
-  const normalized = configTest.normalizeSettings({});
-  assert.match(normalized.geminiLive.profile.stylePrompt, /0\.95x/);
-  assert.match(normalized.geminiLive.profile.stylePrompt, /mild natural conversational expression/);
-  assert.equal(normalized.geminiLive.profile.stylePrompt.includes('<break'), false);
-  assert.match(normalized.geminiLive.profile.systemInstruction, /Never add or invent content/);
-});
+
+
+
+
+
+
+
+
 
 // v0.23.4 audit-hardening regression coverage
 
 
-test('Gemini Live tolerates a healthy 1100ms inter-chunk gap without clipping', async () => {
-  class FakeSocket {
-    constructor() { this.readyState = 0; setTimeout(() => { this.readyState = 1; this.onopen?.(); }, 0); }
-    send(payload) {
-      const message = JSON.parse(payload);
-      if (message.setup) {
-        setTimeout(() => this.onmessage?.({ data: JSON.stringify({ setupComplete: {} }) }), 0);
-        return;
-      }
-      if (message.realtimeInput) {
-        const one = Buffer.alloc(1200, 1).toString('base64');
-        const two = Buffer.alloc(1200, 2).toString('base64');
-        setTimeout(() => this.onmessage?.({ data: JSON.stringify({ serverContent: { modelTurn: { parts: [{ inlineData: { data: one, mimeType: 'audio/pcm;rate=24000' } }] } } }) }), 10);
-        setTimeout(() => this.onmessage?.({ data: JSON.stringify({ serverContent: { modelTurn: { parts: [{ inlineData: { data: two, mimeType: 'audio/pcm;rate=24000' } }] } } }) }), 1110);
-        setTimeout(() => this.onmessage?.({ data: JSON.stringify({ serverContent: { generationComplete: true } }) }), 1130);
-        setTimeout(() => this.onmessage?.({ data: JSON.stringify({ serverContent: { turnComplete: true } }) }), 1150);
-      }
-    }
-    close() { this.readyState = 3; }
-  }
-  const generated = await live.synthesizeGeminiLive('dua chunk dengan network jitter', 'Charon', {
-    apiKey: 'test-key', webSocketFactory: () => new FakeSocket(), firstAudioTimeoutMs: 500,
-    streamIdleTimeoutMs: 2200, audioEndGraceMs: 650, maxOutputAudioMs: 6000, retryCount: 0
-  });
-  let bytes = 0;
-  for await (const chunk of generated.audioStream) bytes += Buffer.from(chunk).length;
-  assert.equal(bytes, 2400);
-  const info = await generated.completion;
-  assert.equal(info.audioBytes, 2400);
-});
 
 
 test('cutoff recovery preserves message and voice-channel ownership metadata', () => {

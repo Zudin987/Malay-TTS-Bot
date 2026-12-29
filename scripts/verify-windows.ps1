@@ -22,11 +22,7 @@ try {
   & $Node $Npm ci --no-audit --no-fund
   if ($LASTEXITCODE -ne 0) { throw 'Packaged npm clean install failed' }
 
-  $EnvLines = @('DISCORD_TOKEN=fixture-ci-discord-token', 'DISCORD_CLIENT_ID=123456789012345678', 'GEMINI_API_KEY_SLOT=1')
-  foreach ($Slot in 1..10) {
-    $Name = if ($Slot -eq 1) { 'GEMINI_API_KEY' } else { "GEMINI_API_KEY_$Slot" }
-    $EnvLines += "$Name=fixture-ci-distinct-key-$Slot"
-  }
+  $EnvLines = @('DISCORD_TOKEN=fixture-ci-discord-token', 'DISCORD_CLIENT_ID=123456789012345678')
   [IO.File]::WriteAllLines((Join-Path $PackagePath '.env'), $EnvLines, [Text.UTF8Encoding]::new($false))
   & (Join-Path $PackagePath 'install-task.ps1') -InstallPath $PackagePath -TaskName $TaskName
   $Registered = $true
@@ -50,7 +46,7 @@ try {
     if ($Attempt -eq 2) { [IO.File]::WriteAllText($GracefulModePath, 'graceful') }
     else { Remove-Item -LiteralPath $GracefulModePath -Force -ErrorAction SilentlyContinue }
     Start-ScheduledTask -TaskName $TaskName
-    $Deadline = [DateTime]::UtcNow.AddSeconds(45)
+    $Deadline = [DateTime]::UtcNow.AddSeconds(100)
     while (!(Test-Path -LiteralPath $ResultPath) -and [DateTime]::UtcNow -lt $Deadline) { Start-Sleep -Milliseconds 200 }
     if (!(Test-Path -LiteralPath $ResultPath)) {
       $Diagnostic = Join-Path $PackagePath 'data\ci-system-error.txt'
@@ -63,7 +59,7 @@ try {
       throw ('SYSTEM smoke did not finish. Task result: ' + (Get-ScheduledTaskInfo -TaskName $TaskName).LastTaskResult)
     }
     $Result = Get-Content -Raw -LiteralPath $ResultPath | ConvertFrom-Json
-    if ($Result.accountSid -ne 'S-1-5-18' -or !$Result.doctorPassed -or !$Result.opusRoundTripPassed) { throw 'SYSTEM runtime/codec proof failed' }
+    if ($Result.accountSid -ne 'S-1-5-18' -or !$Result.doctorPassed -or !$Result.tinySpeechPassed -or !$Result.opusRoundTripPassed) { throw 'SYSTEM runtime/codec proof failed' }
     if ($Attempt -eq 1 -and !$Result.preAppStop) { throw 'Pre-app stop-control proof did not run' }
     if ($Attempt -eq 2 -and !$Result.storeFlushScheduled) { throw 'Deferred store-flush proof was not scheduled' }
     $Nonces += $Result.nonce
@@ -85,7 +81,7 @@ try {
   Remove-Item -LiteralPath $GracefulModePath -Force -ErrorAction SilentlyContinue
   if ($Nonces[0] -eq $Nonces[1]) { throw 'Restart reused the previous ownership nonce' }
   $Manifest = Get-Content -Raw -LiteralPath (Join-Path $PackagePath 'release-manifest.json') | ConvertFrom-Json
-  foreach ($Relative in @('src/bootstrap.js', 'src/index.js', 'config/settings.json', 'install-task.ps1', 'runtime/node-v24.19.0-win-x64/node.exe')) {
+  foreach ($Relative in @('src/bootstrap.js', 'src/index.js', 'config/settings.json', 'install-task.ps1', 'runtime/node-v24.19.0-win-x64/node.exe', 'runtime/tinytts/python/python.exe', 'runtime/tinytts/model/xl/onnx/am.int8.onnx', 'runtime/tinytts/model/xl/onnx/voc.int8.onnx')) {
     $Expected = $Manifest.files.PSObject.Properties[$Relative].Value
     $Actual = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $PackagePath $Relative)).Hash.ToLowerInvariant()
     if (!$Expected -or $Actual -ne $Expected) { throw "Packaged source/runtime hash mismatch: $Relative" }
@@ -110,7 +106,7 @@ try {
     [Security.AccessControl.FileSystemRights]::Delete -bor
     [Security.AccessControl.FileSystemRights]::ChangePermissions -bor
     [Security.AccessControl.FileSystemRights]::TakeOwnership
-  foreach ($Relative in @('.', 'src\bootstrap.js', 'config\settings.json', 'runtime\node-v24.19.0-win-x64\node.exe', 'node_modules\discord.js\package.json', 'data\bot.log')) {
+  foreach ($Relative in @('.', 'src\bootstrap.js', 'config\settings.json', 'runtime\node-v24.19.0-win-x64\node.exe', 'runtime\tinytts\python\python.exe', 'runtime\tinytts\model\xl\onnx\am.int8.onnx', 'node_modules\discord.js\package.json', 'data\bot.log')) {
     $Acl = Get-Acl -LiteralPath (Join-Path $PackagePath $Relative)
     foreach ($Access in $Acl.Access) {
       $Sid = $Access.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value
@@ -149,7 +145,7 @@ try {
   exit 92
 }
 '@ | Set-Content -LiteralPath $ProbeScript -Encoding UTF8
-  foreach ($Relative in @('src\bootstrap.js', 'config\settings.json', 'runtime\node-v24.19.0-win-x64\node.exe', 'node_modules\discord.js\package.json', 'data\bot.log')) {
+  foreach ($Relative in @('src\bootstrap.js', 'config\settings.json', 'runtime\node-v24.19.0-win-x64\node.exe', 'runtime\tinytts\python\python.exe', 'runtime\tinytts\model\xl\onnx\am.int8.onnx', 'node_modules\discord.js\package.json', 'data\bot.log')) {
     $Target = Join-Path $PackagePath $Relative
     $Process = Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Credential $Credential -ArgumentList @(
       '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $ProbeScript, '-Target', $Target
@@ -161,9 +157,9 @@ try {
   $NegativeExit = $LASTEXITCODE
   if ($NegativeExit -eq 0) { throw 'Negative process exit code was lost' }
   $global:LASTEXITCODE = 0 # The intentional failing probe must not fail the successful CI step.
-  $Proof = @{ node = '24.19.0'; npm = "$NpmVersion"; ffmpeg = '9.0.1'; accountSid = 'S-1-5-18'; systemStarts = 2; cleanStops = 2; tenKeyRoundRobin = $true; opusRoundTrip = $true; storeFlush = $true; privateStateAcl = $true; applicationTreeAcl = $true; standardUserWriteDenied = $true; packagedHashes = $true; protectedDataLogs = $true; negativeExitCode = $NegativeExit; sourceCommit = $env:GITHUB_SHA }
+  $Proof = @{ node = '24.19.0'; npm = "$NpmVersion"; ffmpeg = '9.0.1'; accountSid = 'S-1-5-18'; systemStarts = 2; cleanStops = 2; tinySpeechPassed = $true; opusRoundTrip = $true; storeFlush = $true; privateStateAcl = $true; applicationTreeAcl = $true; standardUserWriteDenied = $true; packagedHashes = $true; protectedDataLogs = $true; negativeExitCode = $NegativeExit; sourceCommit = $env:GITHUB_SHA }
   $Proof | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Repo 'dist\verification.json')
-  Write-Host 'Packaged SYSTEM starts/stops, ten-key rotation, Node/npm, codec path, source hashes and application/state ACLs passed.'
+  Write-Host 'Packaged SYSTEM starts/stops, local Tiny-TTS speech, Node/npm, codec path, source hashes and application/state ACLs passed.'
 } finally {
   if ($Registered) {
     Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue

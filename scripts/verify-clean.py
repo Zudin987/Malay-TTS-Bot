@@ -30,7 +30,7 @@ def verify(archive, expected_commit, extract=None):
                 raise ValueError(f'File checksum mismatch: {name}')
             # The official portable npm tree is required; app node_modules is forbidden.
             if not name.startswith(node_root):
-                if re.search(r'(^|/)(\.env|\.git|node_modules|data|temp|bot(?:-old)?\.log)(/|$)', name, re.I) or re.search(r'\.(?:bak|tmp|pcm|lock|download)$', name, re.I):
+                if (re.search(r'(^|/)(\.env|\.git|node_modules|data|temp|bot(?:-old)?\.log)(/|$)', name, re.I) and not name.startswith('runtime/tinytts/python/site-packages/language_tags/data/')) or re.search(r'\.(?:bak|tmp|pcm|lock|download)$', name, re.I):
                     raise ValueError(f'Private/generated content in ZIP: {name}')
             if name.endswith('.json'):
                 json.loads(data)

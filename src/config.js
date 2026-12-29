@@ -1,4 +1,3 @@
-import { DEFAULT_SYSTEM, DEFAULT_STYLE } from './gemini-profile.js';
 import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -57,46 +56,12 @@ const defaults = {
   imagePhrase: 'hantar gambar',
   fixedVolume: 0.6,
   providerGain: {
-    geminiLive: 1.0,
+    tinyTts: 1.0,
     googleMs: 1.5
   },
   voiceLogEnabled: false,
   intonation: { enabled: true },
-  ask: {
-    enabled: true,
-    model: 'gemini-3.1-flash-lite',
-    timeoutMs: 8000,
-    maxQuestionCharacters: 1000,
-    maxOutputTokens: 160,
-    maxAnswerCharacters: 450,
-    temperature: 0.35,
-    thinkingLevel: 'minimal'
-  },
-  geminiText: {
-
-    punctuationCapEnabled: true,
-    punctuationRepeatMax: 2,
-    terminalPeriodGuard: true,
-
-  },
   diagnostics: { slowTtsMs: 1800 },
-  providerHealth: {
-    quotaFirstSeconds: 15,
-    quotaSecondSeconds: 60,
-    quotaThirdSeconds: 300,
-    errorFirstSeconds: 8,
-    errorSecondSeconds: 30,
-    errorThirdSeconds: 120,
-    budgetFirstSeconds: 5,
-    budgetSecondSeconds: 15,
-    budgetThirdSeconds: 60,
-    permissionSeconds: 300,
-    burstWindowSeconds: 15,
-    burstQuotaFailures: 2,
-    burstBypassSeconds: 45,
-    globalGeminiConcurrency: 2,
-    primaryFirstAudioMs: 2500,
-  },
   audioPipeline: {
     lowLatencyFfmpeg: true,
     streamCutoffRecovery: true,
@@ -115,7 +80,7 @@ const defaults = {
     playbackSafetyMs: 10_000,
     playbackHardMaxMs: 60_000,
     progressWatchdogMs: 12_000,
-    askAudibilityTimeoutMs: 3500,
+
     peakLimiter: {
       enabled: true,
       ceilingDb: -5.0,
@@ -139,23 +104,7 @@ const defaults = {
     staleAfterMs: 15000,
     preservePrefetchedOnOverflow: true
   },
-  geminiLive: {
-    enabled: true,
-    primaryModel: 'gemini-3.1-flash-live-preview',
-    maxOutputAudioMs: 45000,
-    firstAudioTimeoutMs: 3500,
-    streamIdleTimeoutMs: 3500,
-    audioEndGraceMs: 650,
-    firstAudioBudgetMs: 7000,
-    authCooldownSeconds: 300,
-    setupTimeoutMs: 2500,
-    outputAudioTranscription: true,
-    profile: {
-      thinkingLevel: 'MINIMAL',
-      systemInstruction: DEFAULT_SYSTEM,
-      stylePrompt: DEFAULT_STYLE
-    }
-  },
+  tinyTts: { timeoutMs: 8000, idleUnloadMs: 300000, language: "en-my", googleFallback: true },
   googleTts: {
     timeoutMs: 3500,
     completionTimeoutMs: 12000,
@@ -172,27 +121,13 @@ function normalizeSettings(parsed) {
 
   const intonation = isObject(parsed.intonation) ? parsed.intonation : {};
   const speakerLabel = isObject(parsed.speakerLabel) ? parsed.speakerLabel : {};
-  const ask = isObject(parsed.ask) ? parsed.ask : {};
-  const geminiText = isObject(parsed.geminiText) ? parsed.geminiText : {};
   const diagnostics = isObject(parsed.diagnostics) ? parsed.diagnostics : {};
   const providerGain = isObject(parsed.providerGain) ? parsed.providerGain : {};
-  const providerHealth = isObject(parsed.providerHealth) ? parsed.providerHealth : {};
   const pipeline = isObject(parsed.audioPipeline) ? parsed.audioPipeline : {};
   const limiter = isObject(pipeline.peakLimiter) ? pipeline.peakLimiter : {};
   const adaptive = isObject(parsed.adaptiveQueue) ? parsed.adaptiveQueue : {};
-  const live = isObject(parsed.geminiLive) ? parsed.geminiLive : {};
+  const tiny = isObject(parsed.tinyTts) ? parsed.tinyTts : {};
   const google = isObject(parsed.googleTts) ? parsed.googleTts : {};
-  if (live.primaryModel != null && String(live.primaryModel).trim() !== defaults.geminiLive.primaryModel) {
-    throw new TypeError(`Only ${defaults.geminiLive.primaryModel} is supported for Live speech.`);
-  }
-  const rawProfile = isObject(live.profile) ? live.profile : {};
-
-  const profile = { ...defaults.geminiLive.profile, ...rawProfile };
-  delete profile.messageTemplate;
-  const thinking = String(profile.thinkingLevel || 'MINIMAL').trim().toUpperCase();
-  profile.thinkingLevel = ['MINIMAL', 'LOW', 'MEDIUM', 'HIGH'].includes(thinking) ? thinking : 'MINIMAL';
-
-
   const speakerMode = ['cakap', 'username', 'none'].includes(parsed.speakerMode) ? parsed.speakerMode : defaults.speakerMode;
   const normalized = {
     speakerMode,
@@ -214,49 +149,12 @@ function normalizeSettings(parsed) {
     imagePhrase: String(parsed.imagePhrase ?? defaults.imagePhrase).trim() || defaults.imagePhrase,
     fixedVolume: clamp(parsed.fixedVolume, defaults.fixedVolume, 0, 2),
     providerGain: {
-      geminiLive: clamp(providerGain.geminiLive, defaults.providerGain.geminiLive, 0, 2),
+      tinyTts: clamp(providerGain.tinyTts, defaults.providerGain.tinyTts, 0, 2),
       googleMs: clamp(providerGain.googleMs, defaults.providerGain.googleMs, 0, 2)
     },
     voiceLogEnabled: parsed.voiceLogEnabled === true,
     intonation: { enabled: intonation.enabled !== false },
-    ask: {
-      enabled: ask.enabled !== false,
-      model: String(ask.model ?? defaults.ask.model).trim() || defaults.ask.model,
-      timeoutMs: clampInt(ask.timeoutMs, defaults.ask.timeoutMs, 1500, 20_000),
-      maxQuestionCharacters: clampInt(ask.maxQuestionCharacters, defaults.ask.maxQuestionCharacters, 50, 1000),
-      maxOutputTokens: clampInt(ask.maxOutputTokens, defaults.ask.maxOutputTokens, 32, 512),
-      maxAnswerCharacters: clampInt(ask.maxAnswerCharacters, defaults.ask.maxAnswerCharacters, 120, 1024),
-      temperature: clamp(ask.temperature, defaults.ask.temperature, 0, 1.5),
-      thinkingLevel: ['minimal', 'low', 'medium', 'high'].includes(String(ask.thinkingLevel ?? '').trim().toLowerCase())
-        ? String(ask.thinkingLevel).trim().toLowerCase()
-        : defaults.ask.thinkingLevel,
-      systemInstruction: String(ask.systemInstruction ?? '').trim()
-    },
-    geminiText: {
-
-      punctuationCapEnabled: geminiText.punctuationCapEnabled !== false,
-      punctuationRepeatMax: clampInt(geminiText.punctuationRepeatMax, defaults.geminiText.punctuationRepeatMax, 1, 3),
-      terminalPeriodGuard: geminiText.terminalPeriodGuard !== false,
-
-    },
     diagnostics: { slowTtsMs: clampInt(diagnostics.slowTtsMs, defaults.diagnostics.slowTtsMs, 250, 60_000) },
-    providerHealth: {
-      quotaFirstSeconds: clampInt(providerHealth.quotaFirstSeconds, defaults.providerHealth.quotaFirstSeconds, 5, 3600),
-      quotaSecondSeconds: clampInt(providerHealth.quotaSecondSeconds, defaults.providerHealth.quotaSecondSeconds, 10, 7200),
-      quotaThirdSeconds: clampInt(providerHealth.quotaThirdSeconds, defaults.providerHealth.quotaThirdSeconds, 30, 21600),
-      errorFirstSeconds: clampInt(providerHealth.errorFirstSeconds, defaults.providerHealth.errorFirstSeconds, 5, 600),
-      errorSecondSeconds: clampInt(providerHealth.errorSecondSeconds, defaults.providerHealth.errorSecondSeconds, 10, 1800),
-      errorThirdSeconds: clampInt(providerHealth.errorThirdSeconds, defaults.providerHealth.errorThirdSeconds, 30, 7200),
-      budgetFirstSeconds: clampInt(providerHealth.budgetFirstSeconds, defaults.providerHealth.budgetFirstSeconds, 3, 300),
-      budgetSecondSeconds: clampInt(providerHealth.budgetSecondSeconds, defaults.providerHealth.budgetSecondSeconds, 5, 900),
-      budgetThirdSeconds: clampInt(providerHealth.budgetThirdSeconds, defaults.providerHealth.budgetThirdSeconds, 15, 3600),
-      permissionSeconds: clampInt(providerHealth.permissionSeconds, defaults.providerHealth.permissionSeconds, 30, 86400),
-      burstWindowSeconds: clampInt(providerHealth.burstWindowSeconds, defaults.providerHealth.burstWindowSeconds, 5, 120),
-      burstQuotaFailures: clampInt(providerHealth.burstQuotaFailures, defaults.providerHealth.burstQuotaFailures, 2, 10),
-      burstBypassSeconds: clampInt(providerHealth.burstBypassSeconds, defaults.providerHealth.burstBypassSeconds, 10, 600),
-      globalGeminiConcurrency: clampInt(providerHealth.globalGeminiConcurrency, defaults.providerHealth.globalGeminiConcurrency, 1, 4),
-      primaryFirstAudioMs: clampInt(providerHealth.primaryFirstAudioMs, defaults.providerHealth.primaryFirstAudioMs, 800, 5000),
-    },
     audioPipeline: {
       lowLatencyFfmpeg: pipeline.lowLatencyFfmpeg !== false,
       streamCutoffRecovery: pipeline.streamCutoffRecovery !== false,
@@ -275,7 +173,7 @@ function normalizeSettings(parsed) {
       playbackSafetyMs: clampInt(pipeline.playbackSafetyMs, defaults.audioPipeline.playbackSafetyMs, 3000, 30_000),
       playbackHardMaxMs: clampInt(pipeline.playbackHardMaxMs, defaults.audioPipeline.playbackHardMaxMs, 15_000, 60_000),
       progressWatchdogMs: clampInt(pipeline.progressWatchdogMs, defaults.audioPipeline.progressWatchdogMs, 3000, 30_000),
-      askAudibilityTimeoutMs: clampInt(pipeline.askAudibilityTimeoutMs, defaults.audioPipeline.askAudibilityTimeoutMs, 500, 6000),
+
       peakLimiter: {
         enabled: limiter.enabled !== false,
         ceilingDb: clamp(limiter.ceilingDb, defaults.audioPipeline.peakLimiter.ceilingDb, -12, -0.1),
@@ -299,18 +197,11 @@ function normalizeSettings(parsed) {
       staleAfterMs: clampInt(adaptive.staleAfterMs, defaults.adaptiveQueue.staleAfterMs, 5000, 120_000),
       preservePrefetchedOnOverflow: adaptive.preservePrefetchedOnOverflow !== false
     },
-    geminiLive: {
-      enabled: live.enabled !== false,
-      primaryModel: String(live.primaryModel ?? defaults.geminiLive.primaryModel).trim() || defaults.geminiLive.primaryModel,
-      maxOutputAudioMs: clampInt(live.maxOutputAudioMs, defaults.geminiLive.maxOutputAudioMs, 10_000, 60_000),
-      firstAudioTimeoutMs: clampInt(live.firstAudioTimeoutMs, defaults.geminiLive.firstAudioTimeoutMs, 1000, 60_000),
-      streamIdleTimeoutMs: clampInt(live.streamIdleTimeoutMs, defaults.geminiLive.streamIdleTimeoutMs, 750, 60_000),
-      audioEndGraceMs: clampInt(live.audioEndGraceMs, defaults.geminiLive.audioEndGraceMs, 250, 1500),
-      firstAudioBudgetMs: clampInt(live.firstAudioBudgetMs, defaults.geminiLive.firstAudioBudgetMs, 2500, 20_000),
-      authCooldownSeconds: clampInt(live.authCooldownSeconds, defaults.geminiLive.authCooldownSeconds, 60, 86_400),
-      setupTimeoutMs: clampInt(live.setupTimeoutMs, defaults.geminiLive.setupTimeoutMs, 1000, 10_000),
-      outputAudioTranscription: live.outputAudioTranscription !== false,
-      profile
+    tinyTts: {
+      timeoutMs: clampInt(tiny.timeoutMs, defaults.tinyTts.timeoutMs, 1000, 30000),
+      idleUnloadMs: clampInt(tiny.idleUnloadMs, defaults.tinyTts.idleUnloadMs, 30000, 1800000),
+      language: tiny.language === 'ms' ? 'ms' : 'en-my',
+      googleFallback: tiny.googleFallback !== false
     },
     googleTts: {
       timeoutMs: clampInt(google.timeoutMs, defaults.googleTts.timeoutMs, 500, 15_000),
@@ -322,11 +213,6 @@ function normalizeSettings(parsed) {
       maxAudioBytes: clampInt(google.maxAudioBytes, defaults.googleTts.maxAudioBytes, 256 * 1024, 8 * 1024 * 1024)
     }
   };
-  for (const family of ['quota', 'error', 'budget']) {
-    const health = normalized.providerHealth;
-    health[`${family}SecondSeconds`] = Math.max(health[`${family}FirstSeconds`], health[`${family}SecondSeconds`]);
-    health[`${family}ThirdSeconds`] = Math.max(health[`${family}SecondSeconds`], health[`${family}ThirdSeconds`]);
-  }
   return normalized;
 }
 

@@ -12,9 +12,6 @@ import { hasSpeakableImage, sanitizeSpeechContent } from './message-speech-polic
 
 const USER_MENTION_PATTERN = /<@!?(\d+)>/gu;
 const ROLE_MENTION_PATTERN = /<@&(\d+)>/gu;
-const CHANNEL_MENTION_PATTERN = /<#(\d+)>/gu;
-const CONTROL_PATTERN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/gu;
-const ZERO_WIDTH_PATTERN = /[\u200B-\u200D\u2060\uFEFF]/gu;
 
 function normalizeGoogleText(text) {
   return text
@@ -22,54 +19,6 @@ function normalizeGoogleText(text) {
     .replace(/(\p{L})\1{3,}/giu, '$1$1')
     .replace(/\s+/gu, ' ')
     .trim();
-}
-
-function normalizeGeminiText(text) {
-  // Gemini text is intentionally only lightly sanitized. The MessageCreate
-  // eligibility layer has already removed non-chat payloads; this step only
-  // removes transport/Discord noise while preserving the user's lexical text.
-  let value = String(text ?? '')
-    .replace(CONTROL_PATTERN, ' ')
-    .replace(ZERO_WIDTH_PATTERN, '')
-    .replace(/[\t\r\n ]+/gu, ' ')
-    .trim();
-
-  if (settings.geminiText?.punctuationCapEnabled !== false) {
-    const maxRepeat = Math.max(1, Math.min(Math.floor(Number(settings.geminiText?.punctuationRepeatMax) || 2), 3));
-    value = value
-      .replace(/!{2,}/gu, (match) => '!'.repeat(Math.min(match.length, maxRepeat)))
-      .replace(/\?{2,}/gu, (match) => '?'.repeat(Math.min(match.length, maxRepeat)))
-      .replace(/\.{4,}/gu, '...');
-  }
-
-  return value;
-}
-
-function resolveGeminiMentions(message, text) {
-  let resolved = String(text ?? '');
-
-  resolved = resolved.replace(USER_MENTION_PATTERN, (_matched, userId) => {
-    return getDisplayName(message.guild, userId, message) || _matched;
-  });
-
-  resolved = resolved.replace(CHANNEL_MENTION_PATTERN, (_matched, channelId) => {
-    return message.guild.channels.cache.get(channelId)?.name || _matched;
-  });
-
-  resolved = resolved.replace(ROLE_MENTION_PATTERN, (_matched, roleId) => {
-    return message.guild.roles?.cache?.get(roleId)?.name || _matched;
-  });
-
-  return resolved;
-}
-
-function cleanGeminiDiscordText(message, text) {
-  const cleaned = cleanDiscordFormatting(resolveGeminiMentions(message, text), {
-    codePhrase: '',
-    resolveChannelName: (channelId) => message.guild.channels.cache.get(channelId)?.name ?? null,
-    resolveRoleName: (roleId) => message.guild.roles?.cache?.get(roleId)?.name ?? null
-  });
-  return normalizeGeminiText(cleaned);
 }
 
 function graphemes(value) {
@@ -201,33 +150,6 @@ function buildSpeakerLabel(message, guildSettings) {
   return guildSettings.speakerMode === 'cakap' ? `${username} cakap` : username;
 }
 
-function finalizeRawSpeech(text, extraParts) {
-  const maximumCharacters = Number(settings.maximumCharacters ?? 400);
-  const terminalGuardEnabled = settings.geminiText?.terminalPeriodGuard !== false;
-  const contentLimit = Number.isFinite(maximumCharacters) && maximumCharacters > 1 && terminalGuardEnabled
-    ? maximumCharacters - 1
-    : maximumCharacters;
-  const extras = extraParts.filter(Boolean).join(', ').trim();
-  let base = String(text ?? '').trim();
-  if (!base && !extras) return '';
-
-  if (Number.isFinite(contentLimit) && contentLimit > 0 && extras) {
-    const separator = base ? ', ' : '';
-    const reserved = graphemeLength(separator) + graphemeLength(extras);
-    const availableForBase = Math.max(0, contentLimit - reserved);
-    base = truncateRawSpeech(base, availableForBase);
-    if (!base && graphemeLength(extras) > contentLimit) {
-      const onlyExtras = truncateRawSpeech(extras, contentLimit);
-      return terminalGuardEnabled && /[\p{L}\p{N}\])}"'”’]$/u.test(onlyExtras) ? `${onlyExtras}.` : onlyExtras;
-    }
-  }
-
-  let speech = [base, extras].filter(Boolean).join(', ').trim();
-  if (Number.isFinite(contentLimit) && contentLimit > 0) speech = truncateRawSpeech(speech, contentLimit);
-  if (terminalGuardEnabled && /[\p{L}\p{N}\])}"'”’]$/u.test(speech)) speech += '.';
-  return speech;
-}
-
 function finalizeSpeech(text, extraParts) {
   const maximumCharacters = Number(settings.maximumCharacters ?? 400);
   const extras = extraParts.filter(Boolean).join(', ').trim();
@@ -244,7 +166,7 @@ function finalizeSpeech(text, extraParts) {
 
   let speech = '';
   if (base && extras) {
-    // Google fallback intonation may already have added terminal punctuation to
+    // Speech intonation may already have added terminal punctuation to
     // the message. Do not create awkward output such as "Nah., hantar gambar".
     speech = /[.!?…]["')\]]*$/u.test(base)
       ? `${base} ${extras}`
@@ -263,15 +185,6 @@ export function prepareSpeechVariants(message, guildSettings) {
   // This function only performs pronunciation/formatting after that decision.
   const original = sanitizeSpeechContent(message.content ?? '');
 
-  // Gemini path: light deterministic cleanup only. Username/speaker identity is
-  // deliberately kept OUT of this text and voiced separately in audio.js.
-  const geminiBaseText = cleanGeminiDiscordText(message, original);
-
-  // Non-spoken reference used only for cutoff diagnostics; never sent to Gemini.
-  let verificationText = stripSymbolNoise(stripTextEmoticons(geminiBaseText));
-  verificationText = normalizeGeminiText(verificationText);
-
-  // Google Malay safety fallback keeps the mature local pronunciation path.
   const { protectedText, replacements: mentionReplacements } = protectMentions(message, original);
   let commonProtectedText = cleanDiscordFormatting(protectedText, {
     codePhrase: '',
@@ -291,14 +204,13 @@ export function prepareSpeechVariants(message, guildSettings) {
 
   // Images are the only non-text payload intentionally spoken by normal chat.
   const extras = hasSpeakableImage(message) ? [settings.imagePhrase] : [];
-  const geminiText = finalizeRawSpeech(geminiBaseText, extras);
-  verificationText = finalizeSpeech(verificationText, extras);
+  const localText = finalizeSpeech(googleText, extras);
 
   return {
     speakerLabel: buildSpeakerLabel(message, guildSettings),
-    geminiText,
-    geminiVerificationText: verificationText,
-    googleText: finalizeSpeech(googleText, extras)
+    localText,
+    verificationText: localText,
+    googleText: localText
   };
 }
 

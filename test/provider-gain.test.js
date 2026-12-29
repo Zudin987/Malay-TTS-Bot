@@ -11,19 +11,19 @@ const {
 const configModule = await import('../src/config.js');
 
 test('provider gain defaults calibrate Google MS to the established speaker-label loudness match', () => {
-  assert.equal(getProviderGain('gemini-3.1-live'), 1.0);
+  assert.equal(getProviderGain('tiny-tts'), 1.0);
   assert.equal(getProviderGain('google-ms'), 1.5);
   assert.equal(getProviderGain('safe-audio-tail-replay'), 1.0);
 
-  assert.equal(getProviderPlaybackVolume({ volume: 0.6, provider: 'gemini-3.1-live' }), 0.6);
+  assert.equal(getProviderPlaybackVolume({ volume: 0.6, provider: 'tiny-tts' }), 0.6);
   assert.ok(Math.abs(getProviderPlaybackVolume({ volume: 0.6, provider: 'google-ms' }) - 0.9) < 1e-12);
 });
 
 test('provider gain settings are configurable and safely bounded', () => {
   const normalized = configModule.__test.normalizeSettings({
-    providerGain: { geminiLive: -1, googleMs: 9 }
+    providerGain: { tinyTts: -1, googleMs: 9 }
   });
-  assert.equal(normalized.providerGain.geminiLive, 0);
+  assert.equal(normalized.providerGain.tinyTts, 0);
   assert.equal(normalized.providerGain.googleMs, 2);
 
   assert.equal(getProviderPlaybackVolume({

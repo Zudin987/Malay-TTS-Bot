@@ -57,11 +57,11 @@ test('normal chat stays speakable while links and emoji beside it are silent', (
   assert.equal(speakable.attachments.size, 0);
 
   const speech = prepareSpeechVariants(speakable, guildSettings);
-  assert.match(speech.geminiText, /^hello[.!?]?$/iu);
-  assert.equal(speech.geminiText.includes(settings.linkPhrase), false);
-  assert.equal(speech.geminiText.includes(settings.gifPhrase), false);
-  assert.equal(speech.geminiText.includes(settings.videoPhrase), false);
-  assert.equal(speech.geminiText.includes(settings.filePhrase), false);
+  assert.match(speech.localText, /^hello[.!?]?$/iu);
+  assert.equal(speech.localText.includes(settings.linkPhrase), false);
+  assert.equal(speech.localText.includes(settings.gifPhrase), false);
+  assert.equal(speech.localText.includes(settings.videoPhrase), false);
+  assert.equal(speech.localText.includes(settings.filePhrase), false);
 });
 
 test('link-only posts are completely skipped including arbitrary modern TLDs', () => {
@@ -120,7 +120,7 @@ test('inline code beside normal chat is silent while nearby words remain', () =>
 test('image-only posts still say hantar gambar', () => {
   const speech = prepared(makeMessage({ attachments: [{ name: 'photo.png', contentType: 'image/png' }] }));
   assert.ok(speech);
-  assert.ok(speech.geminiText.includes(settings.imagePhrase));
+  assert.ok(speech.localText.includes(settings.imagePhrase));
   assert.ok(speech.googleText.includes(settings.imagePhrase));
 });
 
@@ -128,7 +128,7 @@ test('modern still-image extensions are recognized even without MIME metadata', 
   for (const name of ['photo.heic', 'photo.heif', 'photo.jxl', 'scan.tif', 'scan.tiff', 'camera.jfif']) {
     const speech = prepared(makeMessage({ attachments: [{ name, contentType: null }] }));
     assert.ok(speech, name);
-    assert.ok(speech.geminiText.includes(settings.imagePhrase), name);
+    assert.ok(speech.localText.includes(settings.imagePhrase), name);
     assert.ok(speech.googleText.includes(settings.imagePhrase), name);
   }
 });
@@ -142,16 +142,16 @@ test('normal text plus image reads the text and hantar gambar only', () => {
     ]
   }));
   assert.ok(speech);
-  assert.ok(speech.geminiText.includes('tengok ni'));
-  assert.ok(speech.geminiText.includes(settings.imagePhrase));
-  assert.equal(speech.geminiText.includes(settings.videoPhrase), false);
-  assert.equal(speech.geminiText.includes(settings.linkPhrase), false);
+  assert.ok(/tengok (?:ni|ini)/iu.test(speech.localText));
+  assert.ok(speech.localText.includes(settings.imagePhrase));
+  assert.equal(speech.localText.includes(settings.videoPhrase), false);
+  assert.equal(speech.localText.includes(settings.linkPhrase), false);
 });
 
 test('mention-only posts remain speakable and resolve the tagged name', () => {
   const speech = prepared(makeMessage({ content: '<@222222222222222222>' }));
   assert.ok(speech);
-  assert.ok(speech.geminiText.includes('Target User'));
+  assert.ok(speech.localText.includes('Target User'));
   assert.ok(speech.googleText.includes('Target User'));
 });
 
@@ -170,7 +170,7 @@ test('preprocess itself reuses canonical policy and cannot resurrect non-chat pa
     ],
     embeds: [{ type: 'gifv', url: 'https://giphy.com/x' }]
   }), guildSettings);
-  assert.match(speech.geminiText, /^hello[.!?]?$/iu);
-  assert.doesNotMatch(speech.geminiText, /example|npm|discord|hantar (?:video|fail|GIF|link)/iu);
+  assert.match(speech.localText, /^hello[.!?]?$/iu);
+  assert.doesNotMatch(speech.localText, /example|npm|discord|hantar (?:video|fail|GIF|link)/iu);
   assert.doesNotMatch(speech.googleText, /example|npm|discord|hantar (?:video|fail|GIF|link)/iu);
 });

@@ -13,7 +13,7 @@ function capitalizeSentences(text) {
 }
 
 /**
- * Adds only light punctuation cues for Google TTS.
+ * Adds only light punctuation cues for TTS.
  * It deliberately does not translate, paraphrase, infer emotion, or change meaning.
  */
 export function addIntonationCues(input) {

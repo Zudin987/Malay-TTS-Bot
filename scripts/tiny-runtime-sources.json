@@ -1,0 +1,226 @@
+{
+  "python": {
+    "file": "python-3.12.10-embed-amd64.zip",
+    "url": "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip",
+    "sha256": "4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3"
+  },
+  "wheels": [
+    {
+      "file": "attrs-26.1.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/64/b4/17d4b0b2a2dc85a6df63d1157e028ed19f90d4cd97c36717afef2bc2f395/attrs-26.1.0-py3-none-any.whl",
+      "sha256": "c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309"
+    },
+    {
+      "file": "babel-2.19.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/71/3b/ddf4b07be846bfa361683729b5948c9c61a87fbdf09e69540d8e586bb7c5/babel-2.19.0-py3-none-any.whl",
+      "sha256": "6d49734aed1d595b2c065d012174df8c83964692f26fc461702281634dd7555b"
+    },
+    {
+      "file": "cloudpickle-3.1.3-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/a4/42/3b121b42b114919ffc6195a81c1c7065a465f62f46477fbdb87a07699e51/cloudpickle-3.1.3-py3-none-any.whl",
+      "sha256": "1654f4f18e416447210a63c5c25a135d65a292156aa5fa519dfa4baf7726dddb"
+    },
+    {
+      "file": "csvw-4.2.0-py2.py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/13/24/5cc1856702552036b26dd0d3976785eb5970c0730418369c4c822a51167d/csvw-4.2.0-py2.py3-none-any.whl",
+      "sha256": "23197270be72dd2cec99a7adb90f8da76d9e56f1c7f68a436f381fceea26b84f"
+    },
+    {
+      "file": "dlinfo-2.0.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/da/90/022c79d6e5e6f843268c10b84d4a021ee3afba0621d3c176d3ff2024bfc8/dlinfo-2.0.0-py3-none-any.whl",
+      "sha256": "b32cc18e3ea67c0ca9ca409e5b41eed863bd1363dbc9dd3de90fedf11b61e7bc"
+    },
+    {
+      "file": "espeakng_loader-0.2.4-py3-none-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/9d/ed/a3d872fbad4f3a3f3db0e8c31768ab14e77cd77306de16b8b20b1e1df7ea/espeakng_loader-0.2.4-py3-none-win_amd64.whl",
+      "sha256": "41f1e08ac9deda2efd1ea9de0b81dab9f5ae3c4b24284f76533d0a7b1dd7abd7"
+    },
+    {
+      "file": "flatbuffers-26.12.11-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/e6/7f/bcc7654037a71c703a330be75a85a76b0b548c8d0edbfe092a662d268724/flatbuffers-26.12.11-py3-none-any.whl",
+      "sha256": "d66fbef33012bcb895eed8254f91ced8c3d5ef4ed6019ae3fe96195edd53e6b3"
+    },
+    {
+      "file": "isodate-0.7.2-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/15/aa/0aca39a37d3c7eb941ba736ede56d689e7be91cab5d9ca846bde3999eba6/isodate-0.7.2-py3-none-any.whl",
+      "sha256": "28009937d8031054830160fce6d409ed342816b543597cece116d966c6d99e15"
+    },
+    {
+      "file": "joblib-1.6.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/18/53/84099323c2ec4be98d935f63c033ac4151ee83836ca1050ede3b3aadf155/joblib-1.6.0-py3-none-any.whl",
+      "sha256": "3dbbf9f6e4b592a2357b854608e980fe6390d131d7a82f011a377ef2ebef7aba"
+    },
+    {
+      "file": "jsonschema-4.26.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/69/90/f63fb5873511e014207a475e2bb4e8b2e570d655b00ac19a9a0ca0a385ee/jsonschema-4.26.0-py3-none-any.whl",
+      "sha256": "d489f15263b8d200f8387e64b4c3a75f06629559fb73deb8fdfb525f2dab50ce"
+    },
+    {
+      "file": "jsonschema_specifications-2025.9.1-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/41/45/1a4ed80516f02155c51f51e8cedb3c1902296743db0bbc66608a0db2814f/jsonschema_specifications-2025.9.1-py3-none-any.whl",
+      "sha256": "98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe"
+    },
+    {
+      "file": "language_tags-1.3.2-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/4b/81/1c6903907562e8cccc53971d8c49befbe4a146b8e2a333980bba22a5f15e/language_tags-1.3.2-py3-none-any.whl",
+      "sha256": "f4feb5034ae57205b80e6dbfbe5efebe03e5f07278579bf9510a05968a377453"
+    },
+    {
+      "file": "numpy-2.6.0-cp312-cp312-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/ae/11/23aa5d640f133b5927b5a013c2b1f05952e12b9ecd35ddc10026864119c9/numpy-2.6.0-cp312-cp312-win_amd64.whl",
+      "sha256": "ab5d5c7f89194f1d0dc7c3595ec2394e47e3ff2633d954393bf2a2de84e209e4"
+    },
+    {
+      "file": "onnxruntime-1.32.0-cp312-cp312-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/a9/3e/27039badc39a1b01628b6b40b1ff1bf4a886e6dfb2f311c483606b7c86f7/onnxruntime-1.32.0-cp312-cp312-win_amd64.whl",
+      "sha256": "efe7456952c243a05a53d5b8732953625144642c2f3989094277f6217f0c0c40"
+    },
+    {
+      "file": "packaging-26.4-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl",
+      "sha256": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2"
+    },
+    {
+      "file": "phonemizer_fork-3.3.2-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/64/f1/0dcce21b0ae16a82df4b6583f8f3ad8e55b35f7e98b6bf536a4dd225fa08/phonemizer_fork-3.3.2-py3-none-any.whl",
+      "sha256": "97305c76f4183b3825dae8f4c032265fe78c9946ce58c47d4b62161349264b74"
+    },
+    {
+      "file": "protobuf-7.37.1-cp310-abi3-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/42/58/ad17a11e101083565f338e9d21aa31bff4a10a81cbfec25f3dc6153bee11/protobuf-7.37.1-cp310-abi3-win_amd64.whl",
+      "sha256": "95e9203bdda228df098d4edee78602d00d31939189cddebd488e2c3990834cc8"
+    },
+    {
+      "file": "pyparsing-3.3.4-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/ec/8b/ce4d6756098c77d74e9a6d7c9c3f705d72c66f9e05f4af7a0305c6a2dbb3/pyparsing-3.3.4-py3-none-any.whl",
+      "sha256": "908d480b884e4c8418067f47abf4c4a90ac920b2b4e9436d6ca18080337b2dac"
+    },
+    {
+      "file": "python_dateutil-4.0.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/2f/a9/52b89563d154433d79b51ed1eb4842bf7334cb2696891a7fe135618853d7/python_dateutil-4.0.0-py3-none-any.whl",
+      "sha256": "a5e246f79eb80475e691bf93862cead98decd8a498cf53ba0516fcdc0f50dc1c"
+    },
+    {
+      "file": "rdflib-7.6.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/10/c2/6604a71269e0c1bd75656d5a001432d16f2cc5b8c057140ec797155c295e/rdflib-7.6.0-py3-none-any.whl",
+      "sha256": "30c0a3ebf4c0e09215f066be7246794b6492e054e782d7ac2a34c9f70a15e0dd"
+    },
+    {
+      "file": "referencing-0.37.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/2c/58/ca301544e1fa93ed4f80d724bf5b194f6e4b945841c5bfd555878eea9fcb/referencing-0.37.0-py3-none-any.whl",
+      "sha256": "381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231"
+    },
+    {
+      "file": "regex-2026.12.31-cp312-cp312-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/c9/0b/e654080bd760a40bd1ae1a8799b9f07ebb6d0dd33980042bafe94b3bc5e9/regex-2026.12.31-cp312-cp312-win_amd64.whl",
+      "sha256": "3bdf7f08ed4e0ca3547dec5a2fd367da9e12c9c28ea433dc9840781054c406e7"
+    },
+    {
+      "file": "rfc3986-1.5.0-py2.py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/c4/e5/63ca2c4edf4e00657584608bee1001302bbf8c5f569340b78304f2f446cb/rfc3986-1.5.0-py2.py3-none-any.whl",
+      "sha256": "a86d6e1f5b1dc238b218b012df0aa79409667bb209e58da56d0b94704e712a97"
+    },
+    {
+      "file": "rpds_py-2026.12.2-cp312-cp312-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/26/84/5b8fe859d80ee7c3c6ff076edb0da6e44d2b2faa2b0607cfcdd8f5fa262a/rpds_py-2026.12.2-cp312-cp312-win_amd64.whl",
+      "sha256": "8615a9994ed5b5f15d9be720a98e531c7716dbe535f87307b81138caaf616664"
+    },
+    {
+      "file": "segments-2.4.0-py2.py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/be/60/eef9acce946177f92c9aabf432224d87ab908bafafac516a36ab924199f3/segments-2.4.0-py2.py3-none-any.whl",
+      "sha256": "4021dc67f201cc03c864c74c618bdb163b1af629da3040babbaa37d8813f3db0"
+    },
+    {
+      "file": "termcolor-3.4.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/af/8c/27924909b4745a90d931978b76d182b9fb3372e5b88dea6f0221e647ab7b/termcolor-3.4.0-py3-none-any.whl",
+      "sha256": "eacb73868bc126e423bce347b91a8bbe437851dd2ac6adaf917bfcb087b44d76"
+    },
+    {
+      "file": "typing_extensions-4.16.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+      "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8"
+    },
+    {
+      "file": "tzdata-2026.6-py2.py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/0a/66/9a06c2227fedfd4919f0eaaa8b94377d9730882a7e4f95823c9a331ab5e1/tzdata-2026.6-py2.py3-none-any.whl",
+      "sha256": "0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec"
+    },
+    {
+      "file": "uritemplate-4.2.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/a9/99/3ae339466c9183ea5b8ae87b34c0b897eda475d2aec2307cae60e5cd4f29/uritemplate-4.2.0-py3-none-any.whl",
+      "sha256": "962201ba1c4edcab02e60f9a0d3821e82dfc5d2d6662a21abd533879bdb8a686"
+    }
+  ],
+  "model": [
+    {
+      "file": "README.md",
+      "url": "https://huggingface.co/Scicom-intl/Tiny-TTS/resolve/74613a903fa29b965ae4313133fe752e9f27d73d/README.md",
+      "sha256": "1dabcd2f9bea5e5df06669785950b925164dc459bcfdb8e87765d19631d1ac9c"
+    },
+    {
+      "file": "lexicon/cmudict.dict",
+      "url": "https://huggingface.co/Scicom-intl/Tiny-TTS/resolve/74613a903fa29b965ae4313133fe752e9f27d73d/lexicon/cmudict.dict",
+      "sha256": "81917843c7f44ce2b094ac63873c2c7a4cf802040792c455ba3ca406891c3d22"
+    },
+    {
+      "file": "lexicon/en-common.txt",
+      "url": "https://huggingface.co/Scicom-intl/Tiny-TTS/resolve/74613a903fa29b965ae4313133fe752e9f27d73d/lexicon/en-common.txt",
+      "sha256": "4ed6e5336d7760d281f7e72df31827da880c861363e820d8c65666b0f10d9ac0"
+    },
+    {
+      "file": "lexicon/en-more.txt",
+      "url": "https://huggingface.co/Scicom-intl/Tiny-TTS/resolve/74613a903fa29b965ae4313133fe752e9f27d73d/lexicon/en-more.txt",
+      "sha256": "b9b5e5adbf92d4860c6cda43fb53a45737f792cbf2d59c1442a93e71ce6a8410"
+    },
+    {
+      "file": "lexicon/ms-corpus.txt",
+      "url": "https://huggingface.co/Scicom-intl/Tiny-TTS/resolve/74613a903fa29b965ae4313133fe752e9f27d73d/lexicon/ms-corpus.txt",
+      "sha256": "52f0a25a83d85a49cf99536465b43ca35578c44dd3b978e19112954e6591db9c"
+    },
+    {
+      "file": "lexicon/ms-corpus2.tsv",
+      "url": "https://huggingface.co/Scicom-intl/Tiny-TTS/resolve/74613a903fa29b965ae4313133fe752e9f27d73d/lexicon/ms-corpus2.tsv",
+      "sha256": "262b9b16a4a22c4f267d3fa84f5aa9e697eccb79a2cd66238930b8551881b0ce"
+    },
+    {
+      "file": "lexicon/ms-learned.tsv",
+      "url": "https://huggingface.co/Scicom-intl/Tiny-TTS/resolve/74613a903fa29b965ae4313133fe752e9f27d73d/lexicon/ms-learned.tsv",
+      "sha256": "a1aadea9888371505ace55e421676706a98bb5942aad3f1103869bd3d535a981"
+    },
+    {
+      "file": "tinytts/__init__.py",
+      "url": "https://huggingface.co/Scicom-intl/Tiny-TTS/resolve/74613a903fa29b965ae4313133fe752e9f27d73d/tinytts/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "file": "tinytts/g2p_ms.py",
+      "url": "https://huggingface.co/Scicom-intl/Tiny-TTS/resolve/74613a903fa29b965ae4313133fe752e9f27d73d/tinytts/g2p_ms.py",
+      "sha256": "7d8482199b2d33e7c1b185555f2096e1db59984daf39a6abc94a4b0a4897edcf"
+    },
+    {
+      "file": "tinytts/paths.py",
+      "url": "https://huggingface.co/Scicom-intl/Tiny-TTS/resolve/74613a903fa29b965ae4313133fe752e9f27d73d/tinytts/paths.py",
+      "sha256": "177df5d57dc0ceb0e6c6024d7cc026368e458c46ea5cc78fc39b3809dffe2302"
+    },
+    {
+      "file": "tinytts/text.py",
+      "url": "https://huggingface.co/Scicom-intl/Tiny-TTS/resolve/74613a903fa29b965ae4313133fe752e9f27d73d/tinytts/text.py",
+      "sha256": "ba4e8538b22679b699395bec4f5a8736a395fb8a68f8d926eea6511b44235dab"
+    },
+    {
+      "file": "xl/onnx/am.int8.onnx",
+      "url": "https://huggingface.co/Scicom-intl/Tiny-TTS/resolve/74613a903fa29b965ae4313133fe752e9f27d73d/xl/onnx/am.int8.onnx",
+      "sha256": "cd17c49c0a2510698cff2a338f621a70f49cd5fa4e588bcce38914cc81b164e0"
+    },
+    {
+      "file": "xl/onnx/voc.int8.onnx",
+      "url": "https://huggingface.co/Scicom-intl/Tiny-TTS/resolve/74613a903fa29b965ae4313133fe752e9f27d73d/xl/onnx/voc.int8.onnx",
+      "sha256": "90161efacc79983e3eb748bd7e12f7438cda272be12312ebb5c69d970f33173a"
+    },
+    {
+      "file": "xl/pytorch/meta.json",
+      "url": "https://huggingface.co/Scicom-intl/Tiny-TTS/resolve/74613a903fa29b965ae4313133fe752e9f27d73d/xl/pytorch/meta.json",
+      "sha256": "92bfaa70b8dab56c797f1162bc30c2659b025e6297257dbbd8d5f2f94bab9706"
+    }
+  ]
+}
